@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Naxora Movies</string>
+    <string name="browser_unavailable">No web browser available to open this link.</string>
+</resources>

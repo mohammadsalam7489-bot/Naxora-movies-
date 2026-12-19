@@ -1,0 +1,6 @@
+{
+  "name": "Naxora Movies",
+  "description": "Naxora Movies — cinema catalog, online movie discovery, and built-in HD video player.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
