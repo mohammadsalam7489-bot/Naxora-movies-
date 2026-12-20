@@ -108,6 +108,7 @@ import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.WebNexusTheme
 import com.example.util.DataSaverMode
+import com.example.util.ExtractedPageLink
 import com.example.util.NetflixRecommendationEngine
 import com.example.util.NetworkDataSaverHelper
 import kotlinx.coroutines.Job
@@ -118,7 +119,8 @@ private data class WebCatcherLaunch(
     val title: String,
     val subtitle: String,
     val portalUrl: String,
-    val resumeMs: Long
+    val resumeMs: Long,
+    val detectedLinks: List<ExtractedPageLink> = emptyList()
 )
 
 class MainActivity : ComponentActivity() {
@@ -361,7 +363,8 @@ fun NaxoraMoviesAppRoot(
                                 title = movie.title,
                                 subtitle = "${movie.releaseYear} • ${movie.genre}",
                                 portalUrl = res.portalUrl,
-                                resumeMs = resumeMs
+                                resumeMs = resumeMs,
+                                detectedLinks = res.detectedLinks
                             )
                         }
                         is StreamResolveResult.Unavailable -> {
@@ -411,7 +414,8 @@ fun NaxoraMoviesAppRoot(
                         title = item.title,
                         subtitle = "${item.year} • ${item.creatorOrDirector}",
                         portalUrl = res.portalUrl,
-                        resumeMs = savedPos
+                        resumeMs = savedPos,
+                        detectedLinks = res.detectedLinks
                     )
                 }
                 is StreamResolveResult.Unavailable -> {
@@ -483,7 +487,8 @@ fun NaxoraMoviesAppRoot(
                             title = entry.title,
                             subtitle = entry.subtitle,
                             portalUrl = res.portalUrl,
-                            resumeMs = entry.positionMs
+                            resumeMs = entry.positionMs,
+                            detectedLinks = res.detectedLinks
                         )
                     }
                     is StreamResolveResult.Unavailable -> {
@@ -560,7 +565,8 @@ fun NaxoraMoviesAppRoot(
                             title = movie.title,
                             subtitle = "${movie.releaseYear} • ${movie.genre}",
                             portalUrl = res.portalUrl,
-                            resumeMs = 0L
+                            resumeMs = 0L,
+                            detectedLinks = res.detectedLinks
                         )
                     }
                     is StreamResolveResult.Unavailable -> openExternalUrl(context, res.fallbackUrl)
@@ -840,6 +846,7 @@ fun NaxoraMoviesAppRoot(
             CinemaWebStreamCatcherOverlay(
                 title = target.title,
                 portalUrl = target.portalUrl,
+                initialCandidateLinks = target.detectedLinks,
                 onStreamCaptured = { capturedUrl ->
                     activeWebCatcherTarget = null
                     launchInAppPlayerWithTracking(

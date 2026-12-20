@@ -78,6 +78,9 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VerifiedGreen
 import com.example.util.DataSaverMode
+import com.example.util.DubCharacterVoice
+import com.example.util.DubLanguageStyle
+import com.example.util.DubSyncPacing
 import com.example.util.HindiTranslatorState
 import com.example.util.NetworkDataSaverHelper
 import com.example.util.NetworkStatusInfo
@@ -635,6 +638,10 @@ internal fun AudioLanguageSheetContent(
     isMuted: Boolean,
     hindiSubtitlesEnabled: Boolean,
     hindiVoiceDubEnabled: Boolean,
+    dubLanguageStyle: DubLanguageStyle,
+    dubCharacterVoice: DubCharacterVoice,
+    dubSyncPacing: DubSyncPacing,
+    activeDetectedVoice: DubCharacterVoice,
     hindiTranslatorState: HindiTranslatorState,
     hasAnySubtitleSource: Boolean,
     isSearchingOnlineSubtitles: Boolean,
@@ -644,6 +651,9 @@ internal fun AudioLanguageSheetContent(
     onToggleMute: () -> Unit,
     onToggleHindiSubtitles: (Boolean) -> Unit,
     onToggleHindiVoiceDub: (Boolean) -> Unit,
+    onSelectDubLanguageStyle: (DubLanguageStyle) -> Unit,
+    onSelectDubCharacterVoice: (DubCharacterVoice) -> Unit,
+    onSelectDubSyncPacing: (DubSyncPacing) -> Unit,
     onSearchOnlineSubtitles: () -> Unit,
     onSelectVariantIndex: (Int) -> Unit,
     onSelectAudioTrack: (DetectedAudioTrackUi) -> Unit,
@@ -656,7 +666,7 @@ internal fun AudioLanguageSheetContent(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = "Audio, Hindi Dub & Translation",
+            text = "Audio, Hinglish Voice & Character Dub",
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
             color = TextPrimary
         )
@@ -665,7 +675,7 @@ internal fun AudioLanguageSheetContent(
         }
     }
 
-    // Live Hindi Translation & Hindi Voice Assist Card (works on English-only movie links with captions)
+    // Live Hinglish Translation & Multi-Character Voice Dub Card
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = CinemaCardSurface,
@@ -688,12 +698,12 @@ internal fun AudioLanguageSheetContent(
                 Icon(Icons.Rounded.Translate, contentDescription = null, tint = OfficialGold, modifier = Modifier.size(18.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Live Hindi Subtitles & Voice Dub (Beta)",
+                        text = "Live Hinglish Subtitles & Character Voice",
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                         color = OfficialGold
                     )
                     Text(
-                        text = "Converts English captions to Hindi on-device & speaks Hindi dialogue with background ducking.",
+                        text = "Natural daily Hinglish, multi-character Boy/Girl/Kid/Elder tone & lip-sync breath pauses.",
                         style = MaterialTheme.typography.labelSmall,
                         color = TextSecondary
                     )
@@ -726,8 +736,8 @@ internal fun AudioLanguageSheetContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Live Hindi Subtitles", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
-                    Text("Auto-translate English CC -> हिन्दी", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                    Text("Live Hinglish / Hindi Subtitles", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                    Text("Auto-translate English CC -> ${dubLanguageStyle.label}", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                 }
                 Switch(
                     checked = hindiSubtitlesEnabled,
@@ -749,8 +759,13 @@ internal fun AudioLanguageSheetContent(
                 ) {
                     Icon(Icons.Rounded.RecordVoiceOver, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(18.dp))
                     Column {
-                        Text("Hindi Voice Assist (Spoken)", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
-                        Text("Speaks Hindi dialogue + lowers English audio", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                        Text("Character Voice Dub (Spoken)", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                        val activeLbl = if (dubCharacterVoice == DubCharacterVoice.AUTO_DETECT) {
+                            "Auto: ${activeDetectedVoice.label} • lowers English audio"
+                        } else {
+                            "Locked: ${dubCharacterVoice.label} • lowers English audio"
+                        }
+                        Text(activeLbl, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                     }
                 }
                 Switch(
@@ -759,6 +774,98 @@ internal fun AudioLanguageSheetContent(
                     colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = ElectricCyan),
                     modifier = Modifier.testTag("toggle_hindi_voice_dub")
                 )
+            }
+
+            // Language Tone: Hinglish (Natural) vs Shuddh Hindi
+            Text("Dialogue Language Style", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                DubLanguageStyle.entries.forEach { style ->
+                    val selected = dubLanguageStyle == style
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (selected) OfficialGoldBg else MidnightSurfaceHigh,
+                        border = BorderStroke(1.dp, if (selected) OfficialGold else MidnightBorder),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onSelectDubLanguageStyle(style) }
+                            .testTag("dub_style_${style.id}")
+                    ) {
+                        Text(
+                            text = style.label,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            ),
+                            color = if (selected) OfficialGold else TextPrimary,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp)
+                        )
+                    }
+                }
+            }
+
+            // Character Voice Profile: Auto Detect / Boy / Girl / Kid Boy / Kid Girl / Elder Man / Elder Woman
+            Text("Character Voice (Boy / Girl / Kid / Elder)", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                DubCharacterVoice.entries.forEach { voice ->
+                    val selected = dubCharacterVoice == voice
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (selected) ElectricCyanContainer else MidnightSurfaceHigh,
+                        border = BorderStroke(1.dp, if (selected) ElectricCyan else MidnightBorder),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onSelectDubCharacterVoice(voice) }
+                            .testTag("dub_voice_${voice.id}")
+                    ) {
+                        Text(
+                            text = voice.label,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            ),
+                            color = if (selected) ElectricCyan else TextPrimary,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp)
+                        )
+                    }
+                }
+            }
+            Text(
+                text = "Auto Detect switches Male/Female/Kid/Elder from speaker labels, grammar & dialogue turns; tap any profile to lock manually.",
+                style = MaterialTheme.typography.labelSmall,
+                color = TextMuted
+            )
+
+            // Lip-Sync & Breath Gap Pacing
+            Text("Lip-Sync & Pause Timing", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                DubSyncPacing.entries.forEach { pacing ->
+                    val selected = dubSyncPacing == pacing
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (selected) VerifiedGreen.copy(alpha = 0.18f) else MidnightSurfaceHigh,
+                        border = BorderStroke(1.dp, if (selected) VerifiedGreen else MidnightBorder),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onSelectDubSyncPacing(pacing) }
+                            .testTag("dub_sync_${pacing.id}")
+                    ) {
+                        Text(
+                            text = pacing.label,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            ),
+                            color = if (selected) VerifiedGreen else TextPrimary,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp)
+                        )
+                    }
+                }
             }
 
             if (!hasAnySubtitleSource) {
@@ -930,10 +1037,12 @@ internal fun SubtitlesSheetContent(
     textTracks: List<DetectedTextTrackUi>,
     isSubtitlesDisabled: Boolean,
     hindiSubtitlesEnabled: Boolean,
+    dubLanguageStyle: DubLanguageStyle,
     isSearchingOnlineSubtitles: Boolean,
     onDisableSubtitles: () -> Unit,
     onSelectSubtitleTrack: (DetectedTextTrackUi) -> Unit,
     onToggleHindiSubtitles: (Boolean) -> Unit,
+    onSelectDubLanguageStyle: (DubLanguageStyle) -> Unit,
     onSearchOnlineSubtitles: () -> Unit,
     onPickSubtitleFile: () -> Unit,
     onAddSubtitleUrl: (String) -> Unit
@@ -942,7 +1051,7 @@ internal fun SubtitlesSheetContent(
     var subtitleUrlInput by remember { mutableStateOf("") }
 
     Text(
-        text = "Subtitles / CC (Hindi & English)",
+        text = "Subtitles / CC (Hinglish & Hindi)",
         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
         color = TextPrimary
     )
@@ -973,12 +1082,38 @@ internal fun SubtitlesSheetContent(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("Auto-Translate Captions to हिन्दी", style = MaterialTheme.typography.labelLarge, color = OfficialGold)
+        Column(modifier = Modifier.weight(1f)) {
+            Text("Auto-Translate Captions", style = MaterialTheme.typography.labelLarge, color = OfficialGold)
+            Text(dubLanguageStyle.label, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+        }
         Switch(
             checked = hindiSubtitlesEnabled,
             onCheckedChange = onToggleHindiSubtitles,
             colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = OfficialGold)
         )
+    }
+
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        DubLanguageStyle.entries.forEach { style ->
+            val selected = dubLanguageStyle == style
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = if (selected) OfficialGoldBg else MidnightSurfaceHigh,
+                border = BorderStroke(1.dp, if (selected) OfficialGold else MidnightBorder),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { onSelectDubLanguageStyle(style) }
+            ) {
+                Text(
+                    text = style.label,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                    ),
+                    color = if (selected) OfficialGold else TextPrimary,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp)
+                )
+            }
+        }
     }
 
     Row(

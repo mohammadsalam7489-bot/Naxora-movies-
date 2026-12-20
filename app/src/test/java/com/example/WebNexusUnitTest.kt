@@ -329,4 +329,132 @@ class WebNexusUnitTest {
         )
         assertTrue(uhdEstimate.contains("4K"))
     }
+
+    @Test
+    fun `hinglish naturalizer, character voice detection, and lip sync pacing behave accurately`() {
+        val hinglish = com.example.util.HindiSubtitleDubEngine.naturalizeToHinglish(
+            "कृपया प्रतीक्षा करें, यह एक असंभव समस्या है। धन्यवाद!"
+        )
+        assertTrue(hinglish.contains("Please"))
+        assertTrue(hinglish.contains("Wait करो"))
+        assertTrue(hinglish.contains("Impossible"))
+        assertTrue(hinglish.contains("Problem"))
+        assertTrue(hinglish.contains("Thank you"))
+
+        assertEquals(
+            "Wait करो",
+            com.example.util.HindiSubtitleDubEngine.stripSpeakerTagsForSpeech("[Sarah]: Wait करो")
+        )
+
+        assertEquals(
+            com.example.util.DubCharacterVoice.FEMALE,
+            com.example.util.HindiSubtitleDubEngine.detectCharacterFromCue(
+                rawEnglishLine = "Sarah: I am coming right now!",
+                translatedLine = "मैं अभी आ रही हूँ!",
+                previousVoice = com.example.util.DubCharacterVoice.MALE
+            )
+        )
+        assertEquals(
+            com.example.util.DubCharacterVoice.KID_BOY,
+            com.example.util.HindiSubtitleDubEngine.detectCharacterFromCue(
+                rawEnglishLine = "[Little Boy]: Look at that car!",
+                translatedLine = "वो कार देखो!",
+                previousVoice = com.example.util.DubCharacterVoice.MALE
+            )
+        )
+        assertEquals(
+            com.example.util.DubCharacterVoice.ELDER_MAN,
+            com.example.util.HindiSubtitleDubEngine.detectCharacterFromCue(
+                rawEnglishLine = "Grandpa: Be careful, son.",
+                translatedLine = "Careful रहो, बेटा।",
+                previousVoice = com.example.util.DubCharacterVoice.FEMALE
+            )
+        )
+        assertEquals(
+            com.example.util.DubCharacterVoice.ELDER_WOMAN,
+            com.example.util.HindiSubtitleDubEngine.detectCharacterFromCue(
+                rawEnglishLine = "[Old Lady]: Where did they go?",
+                translatedLine = "वे कहाँ गए?",
+                previousVoice = com.example.util.DubCharacterVoice.MALE
+            )
+        )
+
+        // Multi-line dialogue with short turn & breath pause builds distinct plans with pauses
+        val plans = com.example.util.HindiSubtitleDubEngine.buildSpokenSegmentPlans(
+            rawLines = listOf("John: Wait a second...", "Sarah: No problem!"),
+            spokenLines = listOf("John: प्रतीक्षा करें...", "Sarah: कोई समस्या नहीं!"),
+            characterOverride = com.example.util.DubCharacterVoice.AUTO_DETECT,
+            syncPacing = com.example.util.DubSyncPacing.LIP_SYNC,
+            languageStyle = com.example.util.DubLanguageStyle.HINGLISH,
+            previousVoice = com.example.util.DubCharacterVoice.FEMALE
+        )
+        assertEquals(2, plans.size)
+        assertEquals(com.example.util.DubCharacterVoice.MALE, plans[0].character)
+        assertEquals(com.example.util.DubCharacterVoice.FEMALE, plans[1].character)
+        assertTrue(plans[0].pauseAfterMs > 0L)
+        assertTrue(plans[1].pitch > plans[0].pitch)
+        assertTrue(plans[0].text.contains("Wait करो"))
+        assertTrue(plans[1].text.contains("No problem"))
+    }
+
+    @Test
+    fun `web ad shield blocks ad domains and apk hijacks while extracting series episodes cleanly`() {
+        // Blocks malicious / ad / popup / betting / apk URLs
+        assertTrue(com.example.util.WebAdAndRedirectShield.isAdOrMaliciousUrl("https://cdn.popads.net/pop.js"))
+        assertTrue(com.example.util.WebAdAndRedirectShield.isAdOrMaliciousUrl("https://googleads.g.doubleclick.net/pagead"))
+        assertTrue(com.example.util.WebAdAndRedirectShield.isAdOrMaliciousUrl("https://promo.1xbet-mirror.com/bonus"))
+        assertTrue(com.example.util.WebAdAndRedirectShield.isAdOrMaliciousUrl("https://badhost.xyz/installer.apk?v=1"))
+        assertTrue(com.example.util.WebAdAndRedirectShield.isAdOrMaliciousUrl("intent://launch#Intent;end"))
+
+        // Allows legitimate streaming / movie host URLs
+        assertFalse(com.example.util.WebAdAndRedirectShield.isAdOrMaliciousUrl("https://filmyzilla108.com/movies/123"))
+        assertFalse(com.example.util.WebAdAndRedirectShield.isAdOrMaliciousUrl("https://pub-12345.r2.dev/stream/film.mp4"))
+        assertFalse(com.example.util.WebAdAndRedirectShield.isAdOrMaliciousUrl("https://new8.filesdl.top/cloud/abc"))
+
+        // Navigation guard allows same-domain and trusted cloud hops, blocks sudden off-site ad redirects
+        assertTrue(
+            com.example.util.WebAdAndRedirectShield.shouldAllowNavigation(
+                currentPageUrl = "https://filmyzilla108.com/series/panchayat",
+                targetUrl = "https://new8.filesdl.top/cloud/ep1",
+                isDirectVideo = false
+            )
+        )
+        assertFalse(
+            com.example.util.WebAdAndRedirectShield.shouldAllowNavigation(
+                currentPageUrl = "https://filmyzilla108.com/series/panchayat",
+                targetUrl = "https://random-scam-offer.biz/spin-wheel",
+                isDirectVideo = false
+            )
+        )
+
+        // Extracts Series Episodes & Direct Links while ignoring Home/Login/Ads
+        val seriesHtml = """
+            <html><body>
+              <a href="/home">Home</a>
+              <a href="https://doubleclick.net/clk">Ad Banner</a>
+              <a href="/cloud/ep1-page">Episode 1 (720p)</a>
+              <a href="https://pub-999.r2.dev/ep2_1080p.mp4">Episode 2 Direct</a>
+              <a href="/server/fast-mirror">Server 1 Download</a>
+            </body></html>
+        """.trimIndent()
+        val extracted = com.example.util.WebAdAndRedirectShield.extractCandidateLinksFromHtml(
+            html = seriesHtml,
+            baseUrl = "https://filmyzilla108.com/show/1",
+            isDirectVideoPredicate = OnlineMovieSearchService::isDirectVideoUrl
+        )
+        assertEquals(3, extracted.size)
+        assertTrue(extracted.first().isDirectStream)
+        assertTrue(extracted.any { it.label.contains("Episode 1") })
+        assertTrue(extracted.any { it.url == "https://filmyzilla108.com/server/fast-mirror" })
+
+        val redirectHtml = """
+            <html><head>
+              <meta http-equiv="refresh" content="0;url=https://new6.filesdl.top/cloud/final-hop">
+            </head></html>
+        """.trimIndent()
+        assertEquals(
+            "https://new6.filesdl.top/cloud/final-hop",
+            OnlineMovieSearchService.extractHtmlRedirectTarget(redirectHtml, "https://linkmake.in/view/123")
+        )
+    }
 }

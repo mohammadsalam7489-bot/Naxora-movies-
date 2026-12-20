@@ -144,6 +144,9 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VerifiedGreen
 import com.example.util.DataSaverMode
+import com.example.util.DubCharacterVoice
+import com.example.util.DubLanguageStyle
+import com.example.util.DubSyncPacing
 import com.example.util.HindiSubtitleDubEngine
 import com.example.util.HindiTranslatorState
 import com.example.util.NetworkDataSaverHelper
@@ -298,6 +301,10 @@ fun CinemaVideoPlayerOverlay(
 
     var hindiSubtitlesEnabled by remember { mutableStateOf(false) }
     var hindiVoiceDubEnabled by remember { mutableStateOf(false) }
+    var dubLanguageStyle by remember { mutableStateOf(DubLanguageStyle.HINGLISH) }
+    var dubCharacterVoice by remember { mutableStateOf(DubCharacterVoice.AUTO_DETECT) }
+    var dubSyncPacing by remember { mutableStateOf(DubSyncPacing.LIP_SYNC) }
+    var activeDetectedVoice by remember { mutableStateOf(DubCharacterVoice.MALE) }
     var hindiTranslatorState by remember { mutableStateOf<HindiTranslatorState>(HindiTranslatorState.Idle) }
     var rawCueText by remember { mutableStateOf("") }
     var liveHindiSubtitleText by remember { mutableStateOf<String?>(null) }
@@ -496,19 +503,44 @@ fun CinemaVideoPlayerOverlay(
         }
     }
 
-    LaunchedEffect(rawCueText, hindiSubtitlesEnabled, hindiVoiceDubEnabled, hindiTranslatorState) {
+    LaunchedEffect(isPlaying, hindiVoiceDubEnabled) {
+        if (!isPlaying || !hindiVoiceDubEnabled) {
+            hindiEngine.stopSpeaking()
+        }
+    }
+
+    LaunchedEffect(
+        rawCueText,
+        isPlaying,
+        hindiSubtitlesEnabled,
+        hindiVoiceDubEnabled,
+        dubLanguageStyle,
+        dubCharacterVoice,
+        dubSyncPacing,
+        hindiTranslatorState
+    ) {
         if (!hindiSubtitlesEnabled) {
             liveHindiSubtitleText = null
             return@LaunchedEffect
         }
         if (rawCueText.isBlank()) {
             liveHindiSubtitleText = null
+            hindiEngine.stopSpeaking()
             return@LaunchedEffect
         }
-        val translated = hindiEngine.translateCueToHindi(rawCueText)
+        val translated = hindiEngine.translateCueToDisplayText(
+            rawCueText = rawCueText,
+            style = dubLanguageStyle
+        )
         liveHindiSubtitleText = translated
-        if (hindiVoiceDubEnabled && translated.isNotBlank()) {
-            hindiEngine.speakHindiDialogue(translated)
+        if (hindiVoiceDubEnabled && isPlaying && translated.isNotBlank()) {
+            activeDetectedVoice = hindiEngine.speakDialogueWithCharacterAndSync(
+                rawEnglishCue = rawCueText,
+                translatedCueText = translated,
+                characterOverride = dubCharacterVoice,
+                syncPacing = dubSyncPacing,
+                languageStyle = dubLanguageStyle
+            )
         }
     }
 
@@ -860,24 +892,48 @@ fun CinemaVideoPlayerOverlay(
             modifier = Modifier.fillMaxSize()
         )
 
-        // Translated On-Device Live Hindi Subtitle Pill Overlay
+        // Translated On-Device Live Hinglish / Hindi Subtitle Pill Overlay
         if (hindiSubtitlesEnabled && !liveHindiSubtitleText.isNullOrBlank() && !isInPictureInPictureMode) {
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = Color(0xCC06080D),
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .safeDrawingPadding()
                     .padding(horizontal = 20.dp, vertical = if (isControlsVisible) 98.dp else 28.dp)
                     .testTag("live_hindi_subtitle_overlay")
             ) {
-                Text(
-                    text = liveHindiSubtitleText.orEmpty(),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = Color.White,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
-                )
+                if (hindiVoiceDubEnabled) {
+                    val voiceTag = if (dubCharacterVoice == DubCharacterVoice.AUTO_DETECT) {
+                        "Voice: ${activeDetectedVoice.label} • ${if (dubLanguageStyle == DubLanguageStyle.HINGLISH) "Hinglish" else "हिन्दी"}"
+                    } else {
+                        "Voice: ${dubCharacterVoice.label} • ${if (dubLanguageStyle == DubLanguageStyle.HINGLISH) "Hinglish" else "हिन्दी"}"
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = Color(0xCC111622),
+                        border = BorderStroke(1.dp, OfficialGold.copy(alpha = 0.45f))
+                    ) {
+                        Text(
+                            text = voiceTag,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = OfficialGold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color(0xCC06080D)
+                ) {
+                    Text(
+                        text = liveHindiSubtitleText.orEmpty(),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = Color.White,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                    )
+                }
             }
         }
 
@@ -1847,6 +1903,10 @@ fun CinemaVideoPlayerOverlay(
                                     isMuted = isAudioMuted,
                                     hindiSubtitlesEnabled = hindiSubtitlesEnabled,
                                     hindiVoiceDubEnabled = hindiVoiceDubEnabled,
+                                    dubLanguageStyle = dubLanguageStyle,
+                                    dubCharacterVoice = dubCharacterVoice,
+                                    dubSyncPacing = dubSyncPacing,
+                                    activeDetectedVoice = activeDetectedVoice,
                                     hindiTranslatorState = hindiTranslatorState,
                                     hasAnySubtitleSource = textTracks.isNotEmpty() || customSubtitles.isNotEmpty(),
                                     isSearchingOnlineSubtitles = isSearchingOnlineSubtitles,
@@ -1862,6 +1922,9 @@ fun CinemaVideoPlayerOverlay(
                                     onToggleHindiVoiceDub = { enabled ->
                                         hindiVoiceDubEnabled = enabled
                                     },
+                                    onSelectDubLanguageStyle = { dubLanguageStyle = it },
+                                    onSelectDubCharacterVoice = { dubCharacterVoice = it },
+                                    onSelectDubSyncPacing = { dubSyncPacing = it },
                                     onSearchOnlineSubtitles = triggerOnlineSubtitleSearch,
                                     onSelectVariantIndex = { idx ->
                                         if (idx != activeVariantIndex && idx in variants.indices) {
@@ -1904,6 +1967,7 @@ fun CinemaVideoPlayerOverlay(
                                     textTracks = textTracks,
                                     isSubtitlesDisabled = isSubtitlesDisabled,
                                     hindiSubtitlesEnabled = hindiSubtitlesEnabled,
+                                    dubLanguageStyle = dubLanguageStyle,
                                     isSearchingOnlineSubtitles = isSearchingOnlineSubtitles,
                                     onDisableSubtitles = {
                                         isSubtitlesDisabled = true
@@ -1932,6 +1996,7 @@ fun CinemaVideoPlayerOverlay(
                                     onToggleHindiSubtitles = { enabled ->
                                         hindiSubtitlesEnabled = enabled
                                     },
+                                    onSelectDubLanguageStyle = { dubLanguageStyle = it },
                                     onSearchOnlineSubtitles = triggerOnlineSubtitleSearch,
                                     onPickSubtitleFile = {
                                         subtitleFilePicker.launch(arrayOf("*/*"))

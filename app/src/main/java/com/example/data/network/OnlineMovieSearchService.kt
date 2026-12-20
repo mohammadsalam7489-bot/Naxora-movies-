@@ -8,8 +8,10 @@ import com.example.model.PremiumMovieEntry
 import com.example.model.StreamEpisodeItem
 import com.example.model.StreamQualityVariant
 import com.example.model.StreamSubtitleTrack
+import com.example.util.ExtractedPageLink
 import com.example.util.SafeCinemaFilter
 import com.example.util.SimpleJson
+import com.example.util.WebAdAndRedirectShield
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -32,7 +34,11 @@ sealed interface OnlineMovieSearchState {
 
 sealed interface StreamResolveResult {
     data class Ready(val launchData: CinemaPlayerLaunchData) : StreamResolveResult
-    data class WebPortal(val message: String, val portalUrl: String) : StreamResolveResult
+    data class WebPortal(
+        val message: String,
+        val portalUrl: String,
+        val detectedLinks: List<ExtractedPageLink> = emptyList()
+    ) : StreamResolveResult
     data class Unavailable(val message: String, val fallbackUrl: String) : StreamResolveResult
 }
 
@@ -457,13 +463,210 @@ object OnlineMovieSearchService {
         )
     }
 
+    private data class HopFetchOutcome(
+        val finalUrl: String,
+        val directVideoFormat: String?,
+        val htmlSnippet: String?,
+        val directStreamUrls: List<String>,
+        val candidateLinks: List<ExtractedPageLink>
+    )
+
     private fun inspectExternalUrlForVideo(
         title: String,
         subtitleMeta: String,
         targetUrl: String
     ): StreamResolveResult? {
+        val visited = mutableSetOf<String>()
+        val rootOutcome = fetchHopOutcome(targetUrl, referer = null, visited = visited) ?: return null
+
+        buildReadyFromOutcome(title, subtitleMeta, targetUrl, rootOutcome)?.let { return it }
+
+        val candidates = rootOutcome.candidateLinks
+        val episodeRegex = Regex("""\b(ep(?:isode)?\s*\d+|part\s*\d+|s\d+e\d+)\b""", RegexOption.IGNORE_CASE)
+        val episodeCandidates = candidates.filter { episodeRegex.containsMatchIn("${it.label} ${it.url}") }
+
+        // Series / Multi-part page: resolve up to 6 episodes in 1-2 hops so all parts show inside the player
+        if (episodeCandidates.size >= 2) {
+            val resolvedEpisodes = mutableListOf<StreamEpisodeItem>()
+            episodeCandidates.take(6).forEachIndexed { idx, epLink ->
+                val epVariants = resolveUrlToDirectVariants(
+                    startUrl = epLink.url,
+                    referer = rootOutcome.finalUrl,
+                    maxHops = 2,
+                    visited = visited
+                )
+                if (epVariants.isNotEmpty()) {
+                    resolvedEpisodes += StreamEpisodeItem(
+                        index = resolvedEpisodes.size,
+                        title = epLink.label.ifBlank { "Part ${idx + 1}" },
+                        variants = epVariants
+                    )
+                }
+            }
+            if (resolvedEpisodes.isNotEmpty()) {
+                return StreamResolveResult.Ready(
+                    CinemaPlayerLaunchData(
+                        title = title,
+                        subtitleMeta = subtitleMeta,
+                        archiveDetailsUrl = rootOutcome.finalUrl,
+                        episodes = resolvedEpisodes,
+                        fallbackDirectUrl = targetUrl
+                    )
+                )
+            }
+        }
+
+        // Single Movie Redirect Hop (up to 3 safe hops with Referer header)
+        val hopQueue = candidates
+            .filterNot { WebAdAndRedirectShield.isAdOrMaliciousUrl(it.url) }
+            .take(3)
+        for (cand in hopQueue) {
+            val variants = resolveUrlToDirectVariants(
+                startUrl = cand.url,
+                referer = rootOutcome.finalUrl,
+                maxHops = 2,
+                visited = visited
+            )
+            if (variants.isNotEmpty()) {
+                return StreamResolveResult.Ready(
+                    CinemaPlayerLaunchData(
+                        title = title,
+                        subtitleMeta = subtitleMeta,
+                        archiveDetailsUrl = rootOutcome.finalUrl,
+                        episodes = listOf(StreamEpisodeItem(index = 0, title = title, variants = variants)),
+                        fallbackDirectUrl = targetUrl
+                    )
+                )
+            }
+        }
+
+        // External host uses Cloudflare/JS challenge or button clicks: hand over already-parsed links to Shielded Web Catcher
+        return StreamResolveResult.WebPortal(
+            message = if (candidates.isNotEmpty()) {
+                "Page scanned (${candidates.size} clean links ready, ads blocked)"
+            } else {
+                "Opening ad-shielded player — tap Play/Download inside page to stream in Enhanced HD!"
+            },
+            portalUrl = rootOutcome.finalUrl,
+            detectedLinks = candidates
+        )
+    }
+
+    private fun resolveUrlToDirectVariants(
+        startUrl: String,
+        referer: String?,
+        maxHops: Int,
+        visited: MutableSet<String>
+    ): List<StreamQualityVariant> {
+        if (isDirectVideoUrl(startUrl)) {
+            return buildQualityVariantsFromUrls(listOf(startUrl))
+        }
+        var currentUrl = startUrl
+        var currentReferer = referer
+        repeat(maxHops.coerceIn(1, 3)) {
+            val outcome = fetchHopOutcome(currentUrl, referer = currentReferer, visited = visited) ?: return emptyList()
+            if (outcome.directVideoFormat != null) {
+                return listOf(
+                    StreamQualityVariant(
+                        label = "HD Direct (${outcome.directVideoFormat})",
+                        streamUrl = outcome.finalUrl,
+                        formatLabel = outcome.directVideoFormat
+                    )
+                )
+            }
+            if (outcome.directStreamUrls.isNotEmpty()) {
+                return buildQualityVariantsFromUrls(outcome.directStreamUrls)
+            }
+            val nextHop = outcome.candidateLinks.firstOrNull { cand ->
+                cand.url !in visited && !WebAdAndRedirectShield.isAdOrMaliciousUrl(cand.url)
+            } ?: return emptyList()
+            if (nextHop.isDirectStream) {
+                return buildQualityVariantsFromUrls(listOf(nextHop.url))
+            }
+            currentReferer = outcome.finalUrl
+            currentUrl = nextHop.url
+        }
+        return emptyList()
+    }
+
+    private fun buildReadyFromOutcome(
+        title: String,
+        subtitleMeta: String,
+        originUrl: String,
+        outcome: HopFetchOutcome
+    ): StreamResolveResult.Ready? {
+        if (outcome.directVideoFormat != null) {
+            return StreamResolveResult.Ready(
+                CinemaPlayerLaunchData(
+                    title = title,
+                    subtitleMeta = subtitleMeta,
+                    archiveDetailsUrl = originUrl,
+                    episodes = listOf(
+                        StreamEpisodeItem(
+                            index = 0,
+                            title = title,
+                            variants = listOf(
+                                StreamQualityVariant(
+                                    label = "HD Direct (${outcome.directVideoFormat})",
+                                    streamUrl = outcome.finalUrl,
+                                    formatLabel = outcome.directVideoFormat
+                                )
+                            )
+                        )
+                    ),
+                    fallbackDirectUrl = originUrl
+                )
+            )
+        }
+        if (outcome.directStreamUrls.isNotEmpty()) {
+            return StreamResolveResult.Ready(
+                CinemaPlayerLaunchData(
+                    title = title,
+                    subtitleMeta = subtitleMeta,
+                    archiveDetailsUrl = outcome.finalUrl,
+                    episodes = listOf(
+                        StreamEpisodeItem(
+                            index = 0,
+                            title = title,
+                            variants = buildQualityVariantsFromUrls(outcome.directStreamUrls)
+                        )
+                    ),
+                    fallbackDirectUrl = originUrl
+                )
+            )
+        }
+        return null
+    }
+
+    private fun buildQualityVariantsFromUrls(urls: List<String>): List<StreamQualityVariant> {
+        return urls.distinct().take(6).mapIndexed { idx, streamUrl ->
+            val lowerUrl = streamUrl.lowercase()
+            val parsedHeight = Regex("(\\d{3,4})p").find(lowerUrl)?.groupValues?.getOrNull(1)?.toIntOrNull()
+                ?: if ("4k" in lowerUrl || "uhd" in lowerUrl) 2160 else 0
+            val q = when {
+                parsedHeight >= 2000 || "4k" in lowerUrl || "uhd" in lowerUrl -> "4K UHD"
+                parsedHeight > 0 -> "${parsedHeight}p"
+                idx == 0 -> "HD Stream"
+                else -> "Mirror ${idx + 1}"
+            }
+            StreamQualityVariant(
+                label = q,
+                streamUrl = streamUrl,
+                formatLabel = guessFormatFromUrl(streamUrl),
+                heightPx = parsedHeight
+            )
+        }
+    }
+
+    private fun fetchHopOutcome(
+        targetUrl: String,
+        referer: String?,
+        visited: MutableSet<String>
+    ): HopFetchOutcome? {
+        if (!visited.add(targetUrl)) return null
+        if (WebAdAndRedirectShield.isAdOrMaliciousUrl(targetUrl)) return null
         return try {
-            val req = Request.Builder()
+            val reqBuilder = Request.Builder()
                 .url(targetUrl)
                 .header(
                     "User-Agent",
@@ -471,9 +674,11 @@ object OnlineMovieSearchService {
                 )
                 .header("Range", "bytes=0-131071")
                 .get()
-                .build()
+            if (!referer.isNullOrBlank()) {
+                reqBuilder.header("Referer", referer)
+            }
 
-            client.newCall(req).execute().use { resp ->
+            client.newCall(reqBuilder.build()).execute().use { resp ->
                 val finalUrl = resp.request.url.toString()
                 val contentType = resp.header("Content-Type")?.lowercase().orEmpty()
                 val disposition = resp.header("Content-Disposition")?.lowercase().orEmpty()
@@ -494,66 +699,69 @@ object OnlineMovieSearchService {
                         ".webm" in finalUrl.lowercase() -> "WEBM"
                         else -> "MP4"
                     }
-                    return StreamResolveResult.Ready(
-                        CinemaPlayerLaunchData(
-                            title = title,
-                            subtitleMeta = subtitleMeta,
-                            archiveDetailsUrl = targetUrl,
-                            episodes = listOf(
-                                StreamEpisodeItem(
-                                    index = 0,
-                                    title = title,
-                                    variants = listOf(
-                                        StreamQualityVariant(
-                                            label = "HD Direct ($fmt)",
-                                            streamUrl = finalUrl,
-                                            formatLabel = fmt
-                                        )
-                                    )
-                                )
-                            ),
-                            fallbackDirectUrl = targetUrl
-                        )
+                    return HopFetchOutcome(
+                        finalUrl = finalUrl,
+                        directVideoFormat = fmt,
+                        htmlSnippet = null,
+                        directStreamUrls = listOf(finalUrl),
+                        candidateLinks = emptyList()
                     )
                 }
 
                 if ("text/html" in contentType) {
-                    val htmlSnippet = resp.body?.string()?.take(180_000).orEmpty()
-                    val extracted = extractPlayableStreamUrlsFromHtml(htmlSnippet, finalUrl)
-                    if (extracted.isNotEmpty()) {
-                        val variants = extracted.take(6).mapIndexed { idx, streamUrl ->
-                            val lowerUrl = streamUrl.lowercase()
-                            val parsedHeight = Regex("(\\d{3,4})p").find(lowerUrl)?.groupValues?.getOrNull(1)?.toIntOrNull()
-                                ?: if ("4k" in lowerUrl || "uhd" in lowerUrl) 2160 else 0
-                            val q = when {
-                                parsedHeight >= 2000 || "4k" in lowerUrl || "uhd" in lowerUrl -> "4K UHD"
-                                parsedHeight > 0 -> "${parsedHeight}p"
-                                idx == 0 -> "HD Stream"
-                                else -> "Mirror ${idx + 1}"
-                            }
-                            StreamQualityVariant(
-                                label = q,
-                                streamUrl = streamUrl,
-                                formatLabel = guessFormatFromUrl(streamUrl),
-                                heightPx = parsedHeight
+                    val htmlSnippet = resp.body?.string()?.take(200_000).orEmpty()
+                    val directStreams = extractPlayableStreamUrlsFromHtml(htmlSnippet, finalUrl)
+                    val metaOrJsRedirect = extractHtmlRedirectTarget(htmlSnippet, finalUrl)
+                    val anchorCandidates = WebAdAndRedirectShield.extractCandidateLinksFromHtml(
+                        html = htmlSnippet,
+                        baseUrl = finalUrl,
+                        isDirectVideoPredicate = ::isDirectVideoUrl
+                    )
+                    val mergedCandidates = buildList {
+                        if (!metaOrJsRedirect.isNullOrBlank() &&
+                            !WebAdAndRedirectShield.isAdOrMaliciousUrl(metaOrJsRedirect) &&
+                            anchorCandidates.none { it.url == metaOrJsRedirect }
+                        ) {
+                            add(
+                                ExtractedPageLink(
+                                    label = "Direct Redirect",
+                                    url = metaOrJsRedirect,
+                                    isDirectStream = isDirectVideoUrl(metaOrJsRedirect)
+                                )
                             )
                         }
-                        return StreamResolveResult.Ready(
-                            CinemaPlayerLaunchData(
-                                title = title,
-                                subtitleMeta = subtitleMeta,
-                                archiveDetailsUrl = finalUrl,
-                                episodes = listOf(StreamEpisodeItem(index = 0, title = title, variants = variants)),
-                                fallbackDirectUrl = targetUrl
-                            )
-                        )
+                        addAll(anchorCandidates)
                     }
+                    return HopFetchOutcome(
+                        finalUrl = finalUrl,
+                        directVideoFormat = null,
+                        htmlSnippet = htmlSnippet,
+                        directStreamUrls = directStreams,
+                        candidateLinks = mergedCandidates
+                    )
                 }
                 null
             }
         } catch (_: Exception) {
             null
         }
+    }
+
+    internal fun extractHtmlRedirectTarget(html: String, baseUrl: String): String? {
+        if (html.isBlank()) return null
+        val metaRefresh = Regex(
+            """<meta[^>]+http-equiv\s*=\s*["']?refresh["']?[^>]+content\s*=\s*["'][^"']*url=([^"'\s>]+)["']""",
+            RegexOption.IGNORE_CASE
+        ).find(html)?.groupValues?.getOrNull(1)?.trim()
+
+        val jsLocation = Regex(
+            """(?:window\.location(?:\.href)?|location\.replace)\s*(?:=|\()\s*["']([^"']+)["']""",
+            RegexOption.IGNORE_CASE
+        ).find(html)?.groupValues?.getOrNull(1)?.trim()
+
+        val rawTarget = metaRefresh ?: jsLocation ?: return null
+        val resolved = runCatching { java.net.URI(baseUrl).resolve(rawTarget).toString() }.getOrNull() ?: return null
+        return resolved.takeIf { it.startsWith("http", ignoreCase = true) && !WebAdAndRedirectShield.isAdOrMaliciousUrl(it) }
     }
 
     private fun fetchArchiveMovieDocs(url: String): List<ArchiveMovieDoc> {
