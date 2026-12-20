@@ -32,13 +32,18 @@ import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -57,6 +62,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
+import com.example.data.network.AppReleaseUpdateInfo
+import com.example.data.network.AppUpdateCheckState
 import com.example.model.DownloadStatus
 import com.example.model.DownloadedMovieRecord
 import com.example.model.NetflixProfile
@@ -87,6 +95,11 @@ fun NetflixMyNetflixScreen(
     downloads: List<DownloadedMovieRecord>,
     highQualityDownloads: Boolean,
     dataSaverMode: DataSaverMode,
+    effectiveGitHubRepo: String,
+    appUpdateState: AppUpdateCheckState,
+    onSaveGitHubRepo: (String) -> Unit,
+    onCheckForAppUpdate: () -> Unit,
+    onInstallAppUpdate: (AppReleaseUpdateInfo) -> Unit,
     onSelectProfile: (NetflixProfile) -> Unit,
     onCreateProfile: (name: String, colorHex: Long, isKidsMode: Boolean) -> Unit,
     onDeleteProfile: (NetflixProfile) -> Unit,
@@ -391,6 +404,231 @@ fun NetflixMyNetflixScreen(
                                 onPlayOffline = { onPlayOfflineDownload(rec) },
                                 onDelete = { onRemoveDownload(rec.movieId) }
                             )
+                        }
+                    }
+                }
+            }
+
+            // 2b. GitHub Push Auto-Updater Card
+            item {
+                var repoDraft by remember(effectiveGitHubRepo) { mutableStateOf(effectiveGitHubRepo) }
+                var editingRepo by remember(effectiveGitHubRepo) { mutableStateOf(effectiveGitHubRepo.isBlank()) }
+
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = CinemaCardSurface,
+                    border = BorderStroke(
+                        1.dp,
+                        if (appUpdateState is AppUpdateCheckState.UpdateAvailable) {
+                            VerifiedGreen.copy(alpha = 0.7f)
+                        } else {
+                            Color.White.copy(alpha = 0.14f)
+                        }
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp)
+                        .testTag("app_update_card")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.SystemUpdate,
+                                    contentDescription = null,
+                                    tint = if (appUpdateState is AppUpdateCheckState.UpdateAvailable) VerifiedGreen else Color.White,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Column {
+                                    Text(
+                                        text = "App Updates (GitHub Push)",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = TextPrimary
+                                    )
+                                    val buildSuffix = if (BuildConfig.CI_BUILD_NUMBER > 0) {
+                                        " • Build #${BuildConfig.CI_BUILD_NUMBER}"
+                                    } else {
+                                        ""
+                                    }
+                                    Text(
+                                        text = "Installed: v${BuildConfig.VERSION_NAME}$buildSuffix",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextSecondary
+                                    )
+                                }
+                            }
+
+                            if (!editingRepo) {
+                                OutlinedButton(
+                                    onClick = { editingRepo = true },
+                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+                                    modifier = Modifier.height(48.dp)
+                                ) {
+                                    Text(
+                                        text = if (effectiveGitHubRepo.isBlank()) "Link Repo" else "Edit Repo",
+                                        color = Color.White,
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
+                            }
+                        }
+
+                        if (effectiveGitHubRepo.isNotBlank() && !editingRepo) {
+                            Text(
+                                text = "Connected Repo: $effectiveGitHubRepo",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = com.example.ui.theme.ElectricCyan
+                            )
+                        }
+
+                        if (editingRepo) {
+                            OutlinedTextField(
+                                value = repoDraft,
+                                onValueChange = { repoDraft = it },
+                                singleLine = true,
+                                label = { Text("GitHub Repo (owner/repo or URL)") },
+                                placeholder = { Text("e.g. mdsalam769692/naxora-movies") },
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = TextPrimary,
+                                    unfocusedTextColor = TextPrimary,
+                                    focusedBorderColor = VerifiedGreen,
+                                    unfocusedBorderColor = Color.White.copy(alpha = 0.25f),
+                                    focusedLabelColor = VerifiedGreen,
+                                    unfocusedLabelColor = TextSecondary
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("github_repo_input")
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Button(
+                                    onClick = {
+                                        onSaveGitHubRepo(repoDraft)
+                                        editingRepo = false
+                                    },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = Color.White,
+                                        contentColor = Color.Black
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("save_github_repo_btn")
+                                ) {
+                                    Text("Save & Check Updates", fontWeight = FontWeight.Bold)
+                                }
+                                if (effectiveGitHubRepo.isNotBlank()) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            repoDraft = effectiveGitHubRepo
+                                            editingRepo = false
+                                        },
+                                        modifier = Modifier.height(48.dp)
+                                    ) {
+                                        Text("Cancel", color = TextSecondary)
+                                    }
+                                }
+                            }
+                        } else {
+                            when (val st = appUpdateState) {
+                                is AppUpdateCheckState.Checking -> {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        CircularProgressIndicator(
+                                            color = VerifiedGreen,
+                                            strokeWidth = 2.dp,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = "Checking GitHub Releases for new APK...",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = TextSecondary
+                                        )
+                                    }
+                                }
+                                is AppUpdateCheckState.UpdateAvailable -> {
+                                    Text(
+                                        text = "New Version Ready: ${st.release.displayVersion}" +
+                                            (st.release.apkSizeLabel?.let { " ($it)" } ?: ""),
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = VerifiedGreen
+                                    )
+                                    Button(
+                                        onClick = { onInstallAppUpdate(st.release) },
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = VerifiedGreen,
+                                            contentColor = Color.Black
+                                        ),
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(48.dp)
+                                            .testTag("my_netflix_install_update_btn")
+                                    ) {
+                                        Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Download & Install ${st.release.displayVersion}", fontWeight = FontWeight.ExtraBold)
+                                    }
+                                }
+                                is AppUpdateCheckState.UpToDate -> {
+                                    Text(
+                                        text = "App is up to date (${st.currentVersion})",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = VerifiedGreen
+                                    )
+                                }
+                                is AppUpdateCheckState.NeedsRepoConfig -> {
+                                    Text(
+                                        text = "Apne GitHub repo link ko upar save karein — uske baad har git push release automatic app me notify hogi.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = TextSecondary
+                                    )
+                                }
+                                is AppUpdateCheckState.Error -> {
+                                    Text(
+                                        text = st.message,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = com.example.ui.theme.OfficialGold
+                                    )
+                                }
+                                AppUpdateCheckState.Idle -> {
+                                    Text(
+                                        text = "Tap Check Updates to see if a newer APK build was pushed on GitHub.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = TextSecondary
+                                    )
+                                }
+                            }
+
+                            OutlinedButton(
+                                onClick = onCheckForAppUpdate,
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("check_app_update_btn")
+                            ) {
+                                Icon(Icons.Rounded.Refresh, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Check for GitHub Updates", color = Color.White, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }

@@ -15,12 +15,19 @@ android {
     minSdk = 24
     targetSdk = 36
     val ciBuildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
+    val ciRepo = (System.getenv("GITHUB_REPOSITORY") ?: "")
+      .replace("\\", "")
+      .replace("\"", "")
+      .trim()
     val ciTagVersion = System.getenv("GITHUB_REF_NAME")
       ?.takeIf { System.getenv("GITHUB_REF_TYPE") == "tag" && it.startsWith("v", ignoreCase = true) }
       ?.removePrefix("v")
       ?.removePrefix("V")
     versionCode = 1 + ciBuildNumber
     versionName = ciTagVersion ?: if (ciBuildNumber > 0) "1.0.$ciBuildNumber" else "1.0.0"
+
+    buildConfigField("int", "CI_BUILD_NUMBER", "$ciBuildNumber")
+    buildConfigField("String", "GITHUB_REPO", "\"$ciRepo\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

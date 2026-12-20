@@ -41,6 +41,8 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Whatshot
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -57,6 +59,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -80,6 +83,9 @@ import com.example.data.local.CinemaDownloadManager
 import com.example.data.local.CinemaUserPrefsStore
 import com.example.data.local.ContinueWatchingEntry
 import com.example.data.local.DownloadEnqueueResult
+import com.example.data.network.AppReleaseUpdateInfo
+import com.example.data.network.AppUpdateCheckState
+import com.example.data.network.AppUpdateService
 import com.example.data.network.OnlineMovieSearchService
 import com.example.data.network.StreamResolveResult
 import com.example.model.CinemaPlayerLaunchData
@@ -91,6 +97,7 @@ import com.example.model.StreamEpisodeItem
 import com.example.model.StreamQualityVariant
 import com.example.ui.WebNexusViewModel
 import com.example.ui.components.AddCustomMovieLinkDialog
+import com.example.ui.components.AppUpdateAvailableDialog
 import com.example.ui.components.CinemaVideoPlayerOverlay
 import com.example.ui.components.CinemaWebStreamCatcherOverlay
 import com.example.ui.components.MidnightAtmosphereBackground
@@ -106,6 +113,7 @@ import com.example.ui.theme.CinemaSurface
 import com.example.ui.theme.NetflixRed
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.VerifiedGreen
 import com.example.ui.theme.WebNexusTheme
 import com.example.util.DataSaverMode
 import com.example.util.ExtractedPageLink
@@ -193,6 +201,41 @@ fun NaxoraMoviesAppRoot(
     var highQualityDownloads by remember { mutableStateOf(prefsStore.isHighDownloadQuality()) }
     var dataSaverMode by remember { mutableStateOf(prefsStore.getDataSaverMode()) }
     var customLinks by remember { mutableStateOf(prefsStore.loadCustomMovies()) }
+    var savedGitHubRepo by remember { mutableStateOf(prefsStore.getGitHubRepoSlug()) }
+    val effectiveGitHubRepo = remember(savedGitHubRepo) {
+        AppUpdateService.resolveEffectiveRepo(savedGitHubRepo).orEmpty()
+    }
+    var appUpdateState by remember { mutableStateOf<AppUpdateCheckState>(AppUpdateCheckState.Idle) }
+    var pendingUpdateDialog by remember { mutableStateOf<AppReleaseUpdateInfo?>(null) }
+
+    val triggerUpdateCheck: (Boolean) -> Unit = { showDialogIfAvailable ->
+        scope.launch {
+            appUpdateState = AppUpdateCheckState.Checking
+            val result = AppUpdateService.checkForGitHubUpdate(repoSlug = effectiveGitHubRepo)
+            appUpdateState = result
+            if (result is AppUpdateCheckState.UpdateAvailable) {
+                val dismissedTag = prefsStore.getDismissedUpdateTag()
+                if (showDialogIfAvailable || result.release.tagName != dismissedTag) {
+                    pendingUpdateDialog = result.release
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(effectiveGitHubRepo) {
+        if (effectiveGitHubRepo.isNotBlank()) {
+            appUpdateState = AppUpdateCheckState.Checking
+            val result = AppUpdateService.checkForGitHubUpdate(repoSlug = effectiveGitHubRepo)
+            appUpdateState = result
+            if (result is AppUpdateCheckState.UpdateAvailable &&
+                result.release.tagName != prefsStore.getDismissedUpdateTag()
+            ) {
+                pendingUpdateDialog = result.release
+            }
+        } else {
+            appUpdateState = AppUpdateCheckState.NeedsRepoConfig("v${BuildConfig.VERSION_NAME}")
+        }
+    }
 
     val reloadProfileData: (String) -> Unit = { pid ->
         myListIds = prefsStore.loadMyListIds(pid)
@@ -630,7 +673,12 @@ fun NaxoraMoviesAppRoot(
                                     selected = selected,
                                     onClick = { currentTab = tab },
                                     icon = {
-                                        NetflixTabNavIcon(tab = tab, selected = selected, activeProfile = activeProfile)
+                                        NetflixTabNavIcon(
+                                            tab = tab,
+                                            selected = selected,
+                                            activeProfile = activeProfile,
+                                            hasAppUpdate = appUpdateState is AppUpdateCheckState.UpdateAvailable
+                                        )
                                     },
                                     label = {
                                         Text(
@@ -668,7 +716,12 @@ fun NaxoraMoviesAppRoot(
                                             selected = selected,
                                             onClick = { currentTab = tab },
                                             icon = {
-                                                NetflixTabNavIcon(tab = tab, selected = selected, activeProfile = activeProfile)
+                                                NetflixTabNavIcon(
+                                                    tab = tab,
+                                                    selected = selected,
+                                                    activeProfile = activeProfile,
+                                                    hasAppUpdate = appUpdateState is AppUpdateCheckState.UpdateAvailable
+                                                )
                                             },
                                             label = {
                                                 Text(
@@ -792,6 +845,29 @@ fun NaxoraMoviesAppRoot(
                                     downloads = downloads,
                                     highQualityDownloads = highQualityDownloads,
                                     dataSaverMode = dataSaverMode,
+                                    effectiveGitHubRepo = effectiveGitHubRepo,
+                                    appUpdateState = appUpdateState,
+                                    onSaveGitHubRepo = { input ->
+                                        val normalized = AppUpdateService.normalizeGitHubRepo(input)
+                                        if (normalized != null) {
+                                            prefsStore.setGitHubRepoSlug(normalized)
+                                            savedGitHubRepo = normalized
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar("GitHub repo linked: $normalized")
+                                            }
+                                        } else {
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar("Valid GitHub format dalein (e.g. username/repo)")
+                                            }
+                                        }
+                                    },
+                                    onCheckForAppUpdate = { triggerUpdateCheck(true) },
+                                    onInstallAppUpdate = { release ->
+                                        val dlUrl = release.apkDownloadUrl ?: release.releasePageUrl
+                                        if (!openExternalUrl(context, dlUrl)) {
+                                            scope.launch { snackbarHostState.showSnackbar(browserUnavailableMsg) }
+                                        }
+                                    },
                                     onSelectProfile = { profile ->
                                         activeProfile = prefsStore.setActiveProfileId(profile.id)
                                         reloadProfileData(profile.id)
@@ -1098,13 +1174,31 @@ fun NaxoraMoviesAppRoot(
             }
         )
     }
+
+    pendingUpdateDialog?.let { release ->
+        AppUpdateAvailableDialog(
+            release = release,
+            onUpdateNow = {
+                pendingUpdateDialog = null
+                val dlUrl = release.apkDownloadUrl ?: release.releasePageUrl
+                if (!openExternalUrl(context, dlUrl)) {
+                    scope.launch { snackbarHostState.showSnackbar(browserUnavailableMsg) }
+                }
+            },
+            onRemindLater = {
+                prefsStore.setDismissedUpdateTag(release.tagName)
+                pendingUpdateDialog = null
+            }
+        )
+    }
 }
 
 @Composable
 private fun NetflixTabNavIcon(
     tab: NetflixTab,
     selected: Boolean,
-    activeProfile: com.example.model.NetflixProfile
+    activeProfile: com.example.model.NetflixProfile,
+    hasAppUpdate: Boolean = false
 ) {
     when (tab) {
         NetflixTab.HOME -> Icon(
@@ -1119,10 +1213,23 @@ private fun NetflixTabNavIcon(
             imageVector = if (selected) Icons.Rounded.Search else Icons.Outlined.Search,
             contentDescription = tab.label
         )
-        NetflixTab.MY_NETFLIX -> NetflixProfileAvatarBadge(
-            profile = activeProfile,
-            size = 24.dp
-        )
+        NetflixTab.MY_NETFLIX -> if (hasAppUpdate) {
+            BadgedBox(
+                badge = {
+                    Badge(containerColor = VerifiedGreen)
+                }
+            ) {
+                NetflixProfileAvatarBadge(
+                    profile = activeProfile,
+                    size = 24.dp
+                )
+            }
+        } else {
+            NetflixProfileAvatarBadge(
+                profile = activeProfile,
+                size = 24.dp
+            )
+        }
     }
 }
 

@@ -457,4 +457,71 @@ class WebNexusUnitTest {
             OnlineMovieSearchService.extractHtmlRedirectTarget(redirectHtml, "https://linkmake.in/view/123")
         )
     }
+
+    @Test
+    fun `github app update checker parses repo urls, compares ci build tags, and extracts apk release asset`() {
+        assertEquals(
+            "mdsalam/naxora-movies",
+            com.example.data.network.AppUpdateService.normalizeGitHubRepo("https://github.com/mdsalam/naxora-movies.git")
+        )
+        assertEquals(
+            "mdsalam/naxora-movies",
+            com.example.data.network.AppUpdateService.normalizeGitHubRepo("mdsalam/naxora-movies")
+        )
+        assertEquals(null, com.example.data.network.AppUpdateService.normalizeGitHubRepo("not-a-repo"))
+
+        assertTrue(
+            com.example.data.network.AppUpdateService.isRemoteVersionNewer(
+                remoteTag = "v1.0.15-20261220190000",
+                installedVersionName = "1.0.14",
+                installedCiBuildNumber = 14
+            )
+        )
+        assertFalse(
+            com.example.data.network.AppUpdateService.isRemoteVersionNewer(
+                remoteTag = "v1.0.14-20261220190000",
+                installedVersionName = "1.0.14",
+                installedCiBuildNumber = 14
+            )
+        )
+        assertTrue(
+            com.example.data.network.AppUpdateService.isRemoteVersionNewer(
+                remoteTag = "v2.0.0",
+                installedVersionName = "1.0.99",
+                installedCiBuildNumber = 99
+            )
+        )
+
+        val releaseJson = """
+            {
+              "tag_name": "v1.0.15-20261220190000",
+              "name": "Naxora Movies v1.0.15",
+              "body": "Added Ad-Shield + Auto Update Alert",
+              "html_url": "https://github.com/mdsalam/naxora-movies/releases/tag/v1.0.15-20261220190000",
+              "published_at": "2026-12-20T19:00:00Z",
+              "draft": false,
+              "assets": [
+                {
+                  "name": "NaxoraMovies-v1.0.15-20261220190000.apk",
+                  "size": 24117248,
+                  "browser_download_url": "https://github.com/mdsalam/naxora-movies/releases/download/v1.0.15/NaxoraMovies.apk"
+                }
+              ]
+            }
+        """.trimIndent()
+        val parsed = com.example.data.network.AppUpdateService.parseReleaseObjectJson(
+            rawJson = releaseJson,
+            repoSlug = "mdsalam/naxora-movies",
+            installedVersionName = "1.0.14",
+            installedCiBuildNumber = 14
+        )
+        assertTrue(parsed != null)
+        assertTrue(parsed!!.isUpdateAvailable)
+        assertEquals("v1.0.15", parsed.displayVersion)
+        assertEquals(
+            "https://github.com/mdsalam/naxora-movies/releases/download/v1.0.15/NaxoraMovies.apk",
+            parsed.apkDownloadUrl
+        )
+        assertEquals("23.0 MB", parsed.apkSizeLabel)
+    }
 }

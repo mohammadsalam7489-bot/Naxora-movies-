@@ -365,6 +365,19 @@ class CinemaUserPrefsStore(context: Context? = null) {
         prefs?.edit()?.putString(KEY_DATA_SAVER_MODE, mode.id)?.apply()
     }
 
+    // === GITHUB APP UPDATE SETTINGS ===
+    fun getGitHubRepoSlug(): String = prefs?.getString(KEY_GITHUB_REPO_SLUG, "")?.trim().orEmpty()
+
+    fun setGitHubRepoSlug(repoSlug: String) {
+        prefs?.edit()?.putString(KEY_GITHUB_REPO_SLUG, repoSlug.trim())?.apply()
+    }
+
+    fun getDismissedUpdateTag(): String = prefs?.getString(KEY_DISMISSED_UPDATE_TAG, "")?.trim().orEmpty()
+
+    fun setDismissedUpdateTag(tagName: String) {
+        prefs?.edit()?.putString(KEY_DISMISSED_UPDATE_TAG, tagName.trim())?.apply()
+    }
+
     // === CUSTOM USER LINKS (SHARED ACROSS DEVICE) ===
     fun loadCustomMovies(): List<PremiumMovieEntry> {
         val raw = prefs?.getString(KEY_CUSTOM_LINKS, null) ?: return emptyList()
@@ -482,5 +495,7 @@ class CinemaUserPrefsStore(context: Context? = null) {
         private const val KEY_DOWNLOAD_HIGH_QUALITY = "download_high_quality"
         private const val KEY_DATA_SAVER_MODE = "data_saver_mode"
         private const val KEY_CUSTOM_LINKS = "custom_movie_links"
+        private const val KEY_GITHUB_REPO_SLUG = "github_repo_slug"
+        private const val KEY_DISMISSED_UPDATE_TAG = "dismissed_update_tag"
     }
 }
