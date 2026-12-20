@@ -19,22 +19,31 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -69,8 +78,11 @@ import coil.compose.AsyncImagePainter
 import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
 import com.example.data.local.ContinueWatchingEntry
+import com.example.model.DownloadStatus
+import com.example.model.DownloadedMovieRecord
 import com.example.model.PremiumMediaCategory
 import com.example.model.PremiumMovieEntry
+import com.example.model.TitleRating
 import com.example.ui.theme.ChristmasCrimson
 import com.example.ui.theme.ChristmasGold
 import com.example.ui.theme.ChristmasPine
@@ -83,6 +95,7 @@ import com.example.ui.theme.NetflixRed
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.VerifiedGreen
 
 @Composable
 fun NetflixShelfSection(
@@ -134,6 +147,7 @@ fun NetflixShelfSection(
 fun NetflixContinueWatchingShelf(
     items: List<ContinueWatchingEntry>,
     onItemClick: (ContinueWatchingEntry) -> Unit,
+    onRemoveItem: ((ContinueWatchingEntry) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     if (items.isEmpty()) return
@@ -162,7 +176,8 @@ fun NetflixContinueWatchingShelf(
             items(items, key = { it.id }) { entry ->
                 ContinueWatchingTile(
                     entry = entry,
-                    onClick = { onItemClick(entry) }
+                    onClick = { onItemClick(entry) },
+                    onRemoveClick = onRemoveItem?.let { remove -> { remove(entry) } }
                 )
             }
         }
@@ -172,7 +187,8 @@ fun NetflixContinueWatchingShelf(
 @Composable
 private fun ContinueWatchingTile(
     entry: ContinueWatchingEntry,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onRemoveClick: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val painter = entry.posterUrl?.let { url ->
@@ -235,6 +251,23 @@ private fun ContinueWatchingTile(
                     .padding(6.dp)
             )
 
+            if (onRemoveClick != null) {
+                IconButton(
+                    onClick = onRemoveClick,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .minimumInteractiveComponentSize()
+                        .testTag("remove_continue_${entry.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Remove ${entry.title}",
+                        tint = Color.White.copy(alpha = 0.85f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+
             Surface(
                 shape = CircleShape,
                 color = Color(0xBB000000),
@@ -275,7 +308,7 @@ private fun ContinueWatchingTile(
                     Box(
                         modifier = Modifier
                             .fillMaxHeight()
-                            .fillMaxWidth(0.45f)
+                            .fillMaxWidth(entry.progressFraction)
                             .background(NetflixRed)
                     )
                 }
@@ -632,14 +665,27 @@ fun NetflixMovieDetailSheet(
     onlinePosterUrl: String?,
     isInMyList: Boolean,
     isCustomLink: Boolean,
+    matchPercent: Int = 92,
+    currentRating: TitleRating = TitleRating.NONE,
+    downloadRecord: DownloadedMovieRecord? = null,
+    isReminderSet: Boolean = false,
+    similarMovies: List<PremiumMovieEntry> = emptyList(),
+    resolvedPosterUrls: Map<String, String> = emptyMap(),
     onDismiss: () -> Unit,
     onPlay: () -> Unit,
     onOpenInBrowser: () -> Unit,
     onToggleMyList: () -> Unit,
+    onRate: (TitleRating) -> Unit = {},
+    onShare: () -> Unit = {},
+    onDownload: () -> Unit = {},
+    onToggleReminder: () -> Unit = {},
+    onSelectSimilarMovie: (PremiumMovieEntry) -> Unit = {},
     onDeleteCustomLink: (() -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val context = LocalContext.current
+    var showRatePicker by remember(movie.id) { mutableStateOf(false) }
+
     val remotePainter = if (!movie.hasOriginalPosterArtwork && !onlinePosterUrl.isNullOrBlank()) {
         rememberAsyncImagePainter(
             model = ImageRequest.Builder(context)
@@ -661,12 +707,13 @@ fun NetflixMovieDetailSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 22.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 28.dp)
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(210.dp)
+                    .height(216.dp)
                     .background(CinemaCardSurface)
             ) {
                 if (!hasLoadedOnlinePoster) {
@@ -690,7 +737,7 @@ fun NetflixMovieDetailSheet(
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
-                                colors = listOf(Color(0x22000000), Color(0xF20A0D14))
+                                colors = listOf(Color(0x22000000), Color(0xF50A0D14))
                             )
                         )
                 )
@@ -737,9 +784,43 @@ fun NetflixMovieDetailSheet(
                     color = TextPrimary
                 )
 
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "$matchPercent% Match",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                        color = VerifiedGreen
+                    )
+                    Text(
+                        text = movie.releaseYear.ifBlank { "2026" },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(4.dp),
+                        color = MidnightSurfaceHigh,
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f))
+                    ) {
+                        Text(
+                            text = movie.qualityOptions.firstOrNull()?.substringBefore(" ") ?: "HD",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                    Text(
+                        text = movie.durationOrSeasons,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
                 Text(
                     text = listOfNotNull(
-                        movie.releaseYear.takeIf { it.isNotBlank() },
                         movie.category.label,
                         movie.genre,
                         movie.languages.joinToString(", ")
@@ -748,36 +829,31 @@ fun NetflixMovieDetailSheet(
                     color = TextSecondary
                 )
 
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    movie.qualityOptions.take(2).forEach { q ->
-                        Surface(
-                            shape = RoundedCornerShape(4.dp),
-                            color = MidnightSurfaceHigh,
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f))
-                        ) {
-                            Text(
-                                text = q,
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = Color.White,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                            )
-                        }
-                    }
+                if (movie.features.isNotEmpty()) {
+                    Text(
+                        text = movie.features.joinToString(" • "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextMuted,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
 
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(2.dp))
 
+                // Primary Play / Remind Me Button
                 Button(
                     onClick = {
-                        onDismiss()
-                        onPlay()
+                        if (movie.isUpcoming) {
+                            onToggleReminder()
+                        } else {
+                            onDismiss()
+                            onPlay()
+                        }
                     },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color.White,
-                        contentColor = Color.Black
+                        containerColor = if (movie.isUpcoming && isReminderSet) MidnightSurfaceHigh else Color.White,
+                        contentColor = if (movie.isUpcoming && isReminderSet) Color.White else Color.Black
                     ),
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier
@@ -786,69 +862,196 @@ fun NetflixMovieDetailSheet(
                         .testTag("detail_play_btn")
                 ) {
                     Icon(
-                        imageVector = if (movie.isUpcoming) Icons.Rounded.Lock else Icons.Rounded.PlayArrow,
+                        imageVector = when {
+                            movie.isUpcoming && isReminderSet -> Icons.Rounded.NotificationsActive
+                            movie.isUpcoming -> Icons.Rounded.NotificationsNone
+                            else -> Icons.Rounded.PlayArrow
+                        },
                         contentDescription = null,
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = when {
-                            movie.isUpcoming -> "Releasing ${movie.upcomingReleaseDate}"
-                            movie.isClassicPublicDomain -> "Play In-App Player"
-                            else -> "Watch / Open Link"
+                            movie.isUpcoming && isReminderSet -> "Reminder Set (${movie.upcomingReleaseDate})"
+                            movie.isUpcoming -> "Remind Me • ${movie.upcomingReleaseDate}"
+                            downloadRecord?.status == DownloadStatus.SUCCESSFUL -> "Play Downloaded Offline"
+                            movie.isClassicPublicDomain -> "Play"
+                            else -> "Watch / Stream"
                         },
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
                     )
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = onToggleMyList,
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.3f)),
+                // Real Download / Open Browser Button
+                if (!movie.isUpcoming && movie.directRedirectUrl.isNotBlank()) {
+                    val isDownloaded = downloadRecord?.status == DownloadStatus.SUCCESSFUL
+                    val isDownloading = downloadRecord?.status == DownloadStatus.RUNNING ||
+                        downloadRecord?.status == DownloadStatus.PENDING
+
+                    Button(
+                        onClick = {
+                            if (isDownloaded) {
+                                onDismiss()
+                                onPlay()
+                            } else {
+                                onDownload()
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF232938),
+                            contentColor = Color.White
+                        ),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
-                            .weight(1f)
+                            .fillMaxWidth()
                             .height(48.dp)
+                            .testTag("detail_download_btn")
+                    ) {
+                        Icon(
+                            imageVector = if (isDownloaded) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
+                            contentDescription = null,
+                            tint = if (isDownloaded) VerifiedGreen else Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = when {
+                                isDownloaded -> "Downloaded for Offline"
+                                isDownloading -> "Downloading ${downloadRecord?.progressPercent ?: 0}%"
+                                else -> "Download"
+                            },
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = if (isDownloaded) VerifiedGreen else Color.White
+                        )
+                    }
+
+                    if (isDownloading && downloadRecord != null) {
+                        LinearProgressIndicator(
+                            progress = { (downloadRecord.progressPercent / 100f).coerceIn(0f, 1f) },
+                            color = NetflixRed,
+                            trackColor = Color.White.copy(alpha = 0.16f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(4.dp)
+                                .clip(CircleShape)
+                        )
+                    }
+                }
+
+                // Netflix 3-Action Icon Bar: My List | Rate | Share (plus Browser)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(onClick = onToggleMyList)
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
                             .testTag("detail_mylist_btn")
                     ) {
                         Icon(
                             imageVector = if (isInMyList) Icons.Rounded.Check else Icons.Rounded.Add,
-                            contentDescription = null,
+                            contentDescription = "My List",
                             tint = if (isInMyList) NetflixRed else Color.White,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(22.dp)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.height(3.dp))
                         Text(
-                            text = if (isInMyList) "In My List" else "My List",
-                            color = Color.White
+                            text = if (isInMyList) "My List ✓" else "My List",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isInMyList) NetflixRed else TextSecondary
+                        )
+                    }
+
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { showRatePicker = !showRatePicker }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .testTag("detail_rate_toggle_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ThumbUp,
+                            contentDescription = "Rate",
+                            tint = if (currentRating != TitleRating.NONE) NetflixRed else Color.White,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = if (currentRating == TitleRating.NONE) "Rate" else currentRating.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (currentRating != TitleRating.NONE) NetflixRed else TextSecondary
+                        )
+                    }
+
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(onClick = onShare)
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .testTag("detail_share_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Share,
+                            contentDescription = "Share",
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = "Share",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary
                         )
                     }
 
                     if (!movie.isUpcoming && movie.directRedirectUrl.isNotBlank()) {
-                        OutlinedButton(
-                            onClick = {
-                                onDismiss()
-                                onOpenInBrowser()
-                            },
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.3f)),
-                            shape = RoundedCornerShape(10.dp),
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    onDismiss()
+                                    onOpenInBrowser()
+                                }
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                                contentDescription = null,
+                                contentDescription = "Open in browser",
                                 tint = Color.White,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(22.dp)
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Browser Link", color = Color.White)
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(
+                                text = "Browser",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary
+                            )
                         }
                     }
+                }
+
+                if (showRatePicker) {
+                    NetflixRatingSelectorRow(
+                        currentRating = currentRating,
+                        onSelectRating = { r ->
+                            onRate(r)
+                            showRatePicker = false
+                        }
+                    )
                 }
 
                 if (isCustomLink && onDeleteCustomLink != null) {
@@ -865,6 +1068,15 @@ fun NetflixMovieDetailSheet(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Remove Saved Link", color = NetflixRed)
                     }
+                }
+
+                if (similarMovies.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    NetflixMoreLikeThisSection(
+                        similarMovies = similarMovies,
+                        resolvedPosterUrls = resolvedPosterUrls,
+                        onSelectMovie = onSelectSimilarMovie
+                    )
                 }
             }
         }

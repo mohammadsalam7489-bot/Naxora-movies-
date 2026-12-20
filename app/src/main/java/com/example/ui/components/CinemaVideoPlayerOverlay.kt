@@ -46,9 +46,11 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeDown
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AspectRatio
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BrightnessHigh
 import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.ClosedCaptionDisabled
+import androidx.compose.material.icons.rounded.DataSaverOn
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
@@ -58,6 +60,7 @@ import androidx.compose.material.icons.rounded.List
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Replay10
@@ -79,6 +82,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -99,6 +103,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -113,27 +118,40 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
+import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.ui.PlayerView
 import com.example.data.network.OnlineMovieSearchService
+import com.example.data.network.OnlineSubtitleSearchService
 import com.example.data.network.StreamResolveResult
 import com.example.model.CinemaPlayerLaunchData
 import com.example.model.OnlineMovieSearchResult
 import com.example.model.StreamSubtitleTrack
+import com.example.ui.player.NaxoraPictureEnhanceEffect
+import com.example.ui.player.PictureEnhancePreset
+import com.example.ui.player.PictureEnhanceSettings
 import com.example.ui.theme.CinemaSurface
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.MidnightBorder
 import com.example.ui.theme.NetflixRed
+import com.example.ui.theme.OfficialGold
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VerifiedGreen
+import com.example.util.DataSaverMode
+import com.example.util.HindiSubtitleDubEngine
+import com.example.util.HindiTranslatorState
+import com.example.util.NetworkDataSaverHelper
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -150,8 +168,16 @@ private enum class MxPlayerSheet {
 @Composable
 fun CinemaVideoPlayerOverlay(
     launchData: CinemaPlayerLaunchData,
+    initialPositionMs: Long = 0L,
+    isInPictureInPictureMode: Boolean = false,
+    dataSaverMode: DataSaverMode = DataSaverMode.AUTO,
+    onDataSaverModeChanged: (DataSaverMode) -> Unit = {},
+    onProgressSaved: (positionMs: Long, durationMs: Long) -> Unit = { _, _ -> },
+    onEnterPictureInPicture: (() -> Unit)? = null,
+    onDownloadStream: ((title: String, streamUrl: String) -> Unit)? = null,
     onClose: () -> Unit,
     onOpenInBrowser: (String) -> Unit,
+    onOpenWebPortal: (String) -> Unit = onOpenInBrowser,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -160,6 +186,12 @@ fun CinemaVideoPlayerOverlay(
     val activity = remember(context) { context.findActivity() }
     val audioManager = remember(context) {
         context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    }
+
+    var currentDataSaverMode by remember(dataSaverMode) { mutableStateOf(dataSaverMode) }
+    val networkStatus = remember(context) { NetworkDataSaverHelper.readNetworkStatus(context) }
+    val shouldSaveData = remember(currentDataSaverMode, networkStatus) {
+        NetworkDataSaverHelper.shouldUseLowDataCap(currentDataSaverMode, networkStatus)
     }
 
     var activeLaunchData by remember(launchData) { mutableStateOf(launchData) }
@@ -171,7 +203,17 @@ fun CinemaVideoPlayerOverlay(
     val currentEpisode = activeLaunchData.episodes.getOrNull(currentEpisodeIndex)
         ?: activeLaunchData.episodes.firstOrNull()
     val variants = currentEpisode?.variants.orEmpty()
-    var activeVariantIndex by remember(currentEpisodeIndex, activeLaunchData) { mutableIntStateOf(0) }
+    val preferUhd4k = currentDataSaverMode == DataSaverMode.UNLIMITED_4K
+    var activeVariantIndex by remember(currentEpisodeIndex, activeLaunchData) {
+        mutableIntStateOf(
+            NetworkDataSaverHelper.selectOptimalVariantIndex(
+                variants = variants,
+                preferDataSaver = shouldSaveData,
+                preferHindi = true,
+                preferUhd4k = preferUhd4k
+            )
+        )
+    }
     val activeVariant = variants.getOrNull(activeVariantIndex) ?: variants.firstOrNull()
 
     val customSubtitles = remember(activeLaunchData) {
@@ -190,10 +232,41 @@ fun CinemaVideoPlayerOverlay(
     var positionMs by remember { mutableLongStateOf(0L) }
     var isScrubbing by remember { mutableStateOf(false) }
     var scrubPositionMs by remember { mutableLongStateOf(0L) }
+    var detectedVideoResLabel by remember { mutableStateOf<String?>(null) }
 
     var aspectMode by remember { mutableStateOf(MxAspectMode.FIT) }
-    var graphicsTone by remember { mutableStateOf(MxGraphicsTone.STANDARD) }
-    var adaptiveQualityCap by remember { mutableStateOf(MxAdaptiveQualityCap.MAX_HD) }
+    var enhanceSettings by remember(preferUhd4k) {
+        mutableStateOf(
+            if (preferUhd4k) {
+                val p = PictureEnhancePreset.UHD_4K_MASTER
+                PictureEnhanceSettings(
+                    presetName = p.label,
+                    sharpness = p.sharpness,
+                    contrast = p.contrast,
+                    vibrance = p.vibrance,
+                    shadowLift = p.shadowLift,
+                    warmth = p.warmth
+                )
+            } else {
+                PictureEnhanceSettings()
+            }
+        )
+    }
+    val enhanceSettingsRef = remember { AtomicReference(enhanceSettings) }
+    SideEffect {
+        enhanceSettingsRef.set(enhanceSettings)
+    }
+    var gpuEnhancerAvailable by remember { mutableStateOf(true) }
+    var adaptiveQualityCap by remember(currentDataSaverMode, shouldSaveData) {
+        mutableStateOf(
+            when {
+                currentDataSaverMode == DataSaverMode.UNLIMITED_4K -> MxAdaptiveQualityCap.UHD_4K
+                shouldSaveData -> MxAdaptiveQualityCap.DATA_SAVER
+                currentDataSaverMode == DataSaverMode.ALWAYS_HD -> MxAdaptiveQualityCap.CAP_1080P
+                else -> MxAdaptiveQualityCap.UHD_4K
+            }
+        )
+    }
     var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
 
     val configuration = LocalConfiguration.current
@@ -215,13 +288,27 @@ fun CinemaVideoPlayerOverlay(
     var lastTapResetToken by remember { mutableIntStateOf(0) }
     var doubleTapFeedbackText by remember { mutableStateOf<String?>(null) }
 
-    // Audio & HD alternative search state inside player
+    // Audio, Hindi Translate & HD alternative search state inside player
     var hindiAlternatives by remember { mutableStateOf<List<OnlineMovieSearchResult>>(emptyList()) }
     var isSearchingHindi by remember { mutableStateOf(false) }
     var hindiSearchAttempted by remember { mutableStateOf(false) }
 
     var hdAlternatives by remember { mutableStateOf<List<OnlineMovieSearchResult>>(emptyList()) }
     var isSearchingHd by remember { mutableStateOf(false) }
+
+    var hindiSubtitlesEnabled by remember { mutableStateOf(false) }
+    var hindiVoiceDubEnabled by remember { mutableStateOf(false) }
+    var hindiTranslatorState by remember { mutableStateOf<HindiTranslatorState>(HindiTranslatorState.Idle) }
+    var rawCueText by remember { mutableStateOf("") }
+    var liveHindiSubtitleText by remember { mutableStateOf<String?>(null) }
+    var isSearchingOnlineSubtitles by remember { mutableStateOf(false) }
+    var isTtsDuckingAudio by remember { mutableStateOf(false) }
+
+    val hindiEngine = remember(context) {
+        HindiSubtitleDubEngine(context) { speaking ->
+            isTtsDuckingAudio = speaking
+        }
+    }
 
     val toggleOrientation: () -> Unit = {
         val nextLandscape = !isLandscape
@@ -253,24 +340,179 @@ fun CinemaVideoPlayerOverlay(
 
     val trackSelector = remember(context) {
         DefaultTrackSelector(context).apply {
-            setParameters(
-                buildUponParameters()
-                    .setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE)
+            val builder = buildUponParameters()
+                .setPreferredAudioLanguages("hi", "hin", "hindi", "hi-in", "en")
+                .setPreferredTextLanguages("hi", "hin", "en")
+            if (adaptiveQualityCap == MxAdaptiveQualityCap.UHD_4K) {
+                builder.clearVideoSizeConstraints()
                     .setMaxVideoBitrate(Int.MAX_VALUE)
-            )
+                    .setForceHighestSupportedBitrate(true)
+            } else {
+                val startMaxH = adaptiveQualityCap.maxHeight
+                val startMaxW = (startMaxH * 16) / 9
+                builder.setMaxVideoSize(startMaxW, startMaxH)
+                    .setMaxVideoBitrate(adaptiveQualityCap.maxBitrateBps)
+                    .setForceHighestSupportedBitrate(false)
+            }
+            setParameters(builder)
+        }
+    }
+
+    val loadControl = remember(shouldSaveData, currentDataSaverMode) {
+        when {
+            currentDataSaverMode == DataSaverMode.UNLIMITED_4K -> {
+                DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(
+                        /* minBufferMs= */ 24_000,
+                        /* maxBufferMs= */ 60_000,
+                        /* bufferForPlaybackMs= */ 1_500,
+                        /* bufferForPlaybackAfterRebufferMs= */ 3_000
+                    )
+                    .build()
+            }
+            shouldSaveData -> {
+                DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(
+                        /* minBufferMs= */ 12_000,
+                        /* maxBufferMs= */ 24_000,
+                        /* bufferForPlaybackMs= */ 1_200,
+                        /* bufferForPlaybackAfterRebufferMs= */ 2_500
+                    )
+                    .setPrioritizeTimeOverSizeThresholds(true)
+                    .build()
+            }
+            else -> {
+                DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(18_000, 40_000, 1_500, 3_500)
+                    .build()
+            }
         }
     }
 
     val exoPlayer = remember(context, trackSelector) {
         ExoPlayer.Builder(context)
             .setTrackSelector(trackSelector)
+            .setLoadControl(loadControl)
             .build()
             .apply {
+                runCatching {
+                    setVideoEffects(listOf(NaxoraPictureEnhanceEffect(enhanceSettingsRef)))
+                }.onFailure {
+                    gpuEnhancerAvailable = false
+                }
                 playWhenReady = true
             }
     }
 
-    var pendingSeekRestoreMs by remember { mutableLongStateOf(0L) }
+    val applyQualityCap: (MxAdaptiveQualityCap) -> Unit = { cap ->
+        adaptiveQualityCap = cap
+        val builder = exoPlayer.trackSelectionParameters
+            .buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+        if (cap == MxAdaptiveQualityCap.UHD_4K) {
+            builder.clearVideoSizeConstraints()
+                .setMaxVideoBitrate(Int.MAX_VALUE)
+                .setForceHighestSupportedBitrate(true)
+        } else {
+            val maxH = cap.maxHeight
+            val maxW = (maxH * 16) / 9
+            builder.setMaxVideoSize(maxW, maxH)
+                .setMaxVideoBitrate(cap.maxBitrateBps)
+                .setForceHighestSupportedBitrate(false)
+        }
+        exoPlayer.trackSelectionParameters = builder.build()
+    }
+
+    var pendingSeekRestoreMs by remember(launchData) {
+        mutableLongStateOf(initialPositionMs.coerceAtLeast(0L))
+    }
+
+    val triggerOnlineSubtitleSearch: () -> Unit = {
+        if (!isSearchingOnlineSubtitles) {
+            isSearchingOnlineSubtitles = true
+            coroutineScope.launch {
+                val found = OnlineSubtitleSearchService.searchAndDownloadSubtitlesOnline(
+                    context = context,
+                    movieTitle = activeLaunchData.title
+                )
+                isSearchingOnlineSubtitles = false
+                if (found.isNotEmpty()) {
+                    found.forEach { track ->
+                        if (customSubtitles.none { it.subtitleUrl == track.subtitleUrl }) {
+                            customSubtitles.add(track)
+                        }
+                    }
+                    isSubtitlesDisabled = false
+                    val hasNativeHindi = found.any { it.languageCode == "hi" }
+                    if (!hasNativeHindi) {
+                        hindiSubtitlesEnabled = true
+                    }
+                    pendingSeekRestoreMs = exoPlayer.currentPosition.coerceAtLeast(0L)
+                    exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+                        .buildUpon()
+                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                        .setPreferredTextLanguage(if (hasNativeHindi) "hi" else "en")
+                        .build()
+                    subtitleReloadNonce++
+                    doubleTapFeedbackText = if (hasNativeHindi) {
+                        "Hindi Subtitles Loaded!"
+                    } else {
+                        "Subtitles Loaded + Auto Hindi ON"
+                    }
+                    activeSheet = MxPlayerSheet.NONE
+                } else {
+                    doubleTapFeedbackText = "No online subtitle matched — use Add .SRT"
+                }
+                lastTapResetToken++
+            }
+        }
+    }
+
+    LaunchedEffect(isAudioMuted, isTtsDuckingAudio, hindiVoiceDubEnabled) {
+        exoPlayer.volume = when {
+            isAudioMuted -> 0f
+            isTtsDuckingAudio && hindiVoiceDubEnabled -> 0.22f
+            else -> 1f
+        }
+    }
+
+    LaunchedEffect(hindiSubtitlesEnabled, hindiVoiceDubEnabled) {
+        if (hindiVoiceDubEnabled && !hindiSubtitlesEnabled) {
+            hindiSubtitlesEnabled = true
+        }
+        if (hindiSubtitlesEnabled || hindiVoiceDubEnabled) {
+            isSubtitlesDisabled = false
+            exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+                .buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                .build()
+            if (hindiVoiceDubEnabled) hindiEngine.initTts()
+            hindiEngine.ensureHindiModelReady { st ->
+                hindiTranslatorState = st
+            }
+        } else {
+            liveHindiSubtitleText = null
+            hindiEngine.stopSpeaking()
+        }
+    }
+
+    LaunchedEffect(rawCueText, hindiSubtitlesEnabled, hindiVoiceDubEnabled, hindiTranslatorState) {
+        if (!hindiSubtitlesEnabled) {
+            liveHindiSubtitleText = null
+            return@LaunchedEffect
+        }
+        if (rawCueText.isBlank()) {
+            liveHindiSubtitleText = null
+            return@LaunchedEffect
+        }
+        val translated = hindiEngine.translateCueToHindi(rawCueText)
+        liveHindiSubtitleText = translated
+        if (hindiVoiceDubEnabled && translated.isNotBlank()) {
+            hindiEngine.speakHindiDialogue(translated)
+        }
+    }
+
+    var nextEpisodeCountdownSec by remember { mutableIntStateOf(-1) }
 
     // File picker to attach local .srt or .vtt subtitle files without broad permissions
     val subtitleFilePicker = rememberLauncherForActivityResult(
@@ -346,6 +588,10 @@ fun CinemaVideoPlayerOverlay(
                     activeLaunchData = resolved.launchData
                     doubleTapFeedbackText = "Switched to ${alt.title}"
                 }
+                is StreamResolveResult.WebPortal -> {
+                    isBuffering = false
+                    onOpenWebPortal(resolved.portalUrl)
+                }
                 is StreamResolveResult.Unavailable -> {
                     isBuffering = false
                     doubleTapFeedbackText = "Alternative stream unavailable"
@@ -362,19 +608,50 @@ fun CinemaVideoPlayerOverlay(
         insetsController?.hide(WindowInsetsCompat.Type.systemBars())
 
         onDispose {
+            onProgressSaved(
+                exoPlayer.currentPosition.coerceAtLeast(0L),
+                exoPlayer.duration.coerceAtLeast(0L)
+            )
             activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             insetsController?.show(WindowInsetsCompat.Type.systemBars())
+            hindiEngine.release()
             exoPlayer.release()
         }
     }
 
     DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                val h = videoSize.height
+                if (h > 0) {
+                    detectedVideoResLabel = when {
+                        h >= 2000 -> "4K 2160p"
+                        h >= 1400 -> "2K 1440p"
+                        h >= 1000 -> "1080p HD"
+                        h >= 700 -> "720p HD"
+                        else -> "${h}p"
+                    }
+                }
+            }
+
+            override fun onCues(cueGroup: CueGroup) {
+                rawCueText = cueGroup.cues
+                    .mapNotNull { it.text?.toString()?.trim() }
+                    .filter { it.isNotBlank() }
+                    .joinToString("\n")
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
                 isBuffering = playbackState == Player.STATE_BUFFERING
                 if (playbackState == Player.STATE_READY) {
                     durationMs = exoPlayer.duration.coerceAtLeast(0L)
+                }
+                if (playbackState == Player.STATE_ENDED &&
+                    activeLaunchData.episodes.size > 1 &&
+                    currentEpisodeIndex < activeLaunchData.episodes.lastIndex
+                ) {
+                    nextEpisodeCountdownSec = 5
                 }
             }
 
@@ -383,6 +660,23 @@ fun CinemaVideoPlayerOverlay(
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                if (gpuEnhancerAvailable &&
+                    (error.errorCode == PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSING_FAILED ||
+                        error.errorCode == PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSOR_INIT_FAILED)
+                ) {
+                    gpuEnhancerAvailable = false
+                    val savedPos = exoPlayer.currentPosition.coerceAtLeast(0L)
+                    runCatching {
+                        exoPlayer.setVideoEffects(emptyList())
+                        activeVariant?.streamUrl?.let { url ->
+                            exoPlayer.setMediaItem(buildMediaItem(url), savedPos)
+                        }
+                        exoPlayer.prepare()
+                        exoPlayer.playWhenReady = true
+                    }
+                    doubleTapFeedbackText = "Standard Video Mode Activated"
+                    return
+                }
                 isBuffering = false
                 playbackError = error.localizedMessage
                     ?: "Stream failed to load. Try another quality or open in browser."
@@ -465,13 +759,32 @@ fun CinemaVideoPlayerOverlay(
     }
 
     LaunchedEffect(exoPlayer) {
+        var tick = 0
         while (true) {
             if (!isScrubbing) {
-                positionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
+                val cur = exoPlayer.currentPosition.coerceAtLeast(0L)
+                positionMs = cur
                 val dur = exoPlayer.duration
                 if (dur > 0L) durationMs = dur
+                if (tick % 14 == 0 && cur > 1500L && dur > 0L) {
+                    onProgressSaved(cur, dur)
+                }
             }
+            tick++
             delay(350L)
+        }
+    }
+
+    LaunchedEffect(nextEpisodeCountdownSec) {
+        if (nextEpisodeCountdownSec > 0) {
+            delay(1_000L)
+            nextEpisodeCountdownSec--
+        } else if (nextEpisodeCountdownSec == 0) {
+            if (currentEpisodeIndex < activeLaunchData.episodes.lastIndex) {
+                currentEpisodeIndex++
+                activeVariantIndex = 0
+            }
+            nextEpisodeCountdownSec = -1
         }
     }
 
@@ -538,16 +851,57 @@ fun CinemaVideoPlayerOverlay(
             update = { pv ->
                 pv.player = exoPlayer
                 pv.resizeMode = aspectMode.resizeMode
+                pv.subtitleView?.visibility = if (hindiSubtitlesEnabled) {
+                    android.view.View.GONE
+                } else {
+                    android.view.View.VISIBLE
+                }
             },
             modifier = Modifier.fillMaxSize()
         )
 
-        if (graphicsTone.tintColor != Color.Transparent) {
-            Box(
+        // Translated On-Device Live Hindi Subtitle Pill Overlay
+        if (hindiSubtitlesEnabled && !liveHindiSubtitleText.isNullOrBlank() && !isInPictureInPictureMode) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = Color(0xCC06080D),
                 modifier = Modifier
-                    .fillMaxSize()
-                    .background(graphicsTone.tintColor)
-            )
+                    .align(Alignment.BottomCenter)
+                    .safeDrawingPadding()
+                    .padding(horizontal = 20.dp, vertical = if (isControlsVisible) 98.dp else 28.dp)
+                    .testTag("live_hindi_subtitle_overlay")
+            ) {
+                Text(
+                    text = liveHindiSubtitleText.orEmpty(),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = Color.White,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                )
+            }
+        }
+
+        if (enhanceSettings.splitCompare && enhanceSettings.isEnhanced && gpuEnhancerAvailable && !isInPictureInPictureMode) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .safeDrawingPadding()
+                    .padding(top = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = Color(0xBB0A0D14),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f))
+                ) {
+                    Text(
+                        text = "Original  |  ${enhanceSettings.presetName}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = OfficialGold,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                    )
+                }
+            }
         }
 
         // Gesture Layer (Brightness left, Volume right, Seek horizontal, Double-tap +-10s)
@@ -841,9 +1195,9 @@ fun CinemaVideoPlayerOverlay(
             }
         }
 
-        // Comfortable Netflix-style Player Controls HUD
+        // Comfortable Netflix-style Player Controls HUD (automatically hidden in PiP)
         AnimatedVisibility(
-            visible = !isScreenLocked && isControlsVisible,
+            visible = !isScreenLocked && isControlsVisible && !isInPictureInPictureMode,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.fillMaxSize()
@@ -914,7 +1268,10 @@ fun CinemaVideoPlayerOverlay(
                             )
                         }
                         Text(
-                            text = activeVariant?.label ?: adaptiveQualityCap.label,
+                            text = listOfNotNull(
+                                activeVariant?.label ?: adaptiveQualityCap.label,
+                                detectedVideoResLabel?.let { "Playing $it" }
+                            ).distinct().joinToString(" • "),
                             style = MaterialTheme.typography.labelSmall,
                             color = TextSecondary,
                             maxLines = 1
@@ -931,14 +1288,117 @@ fun CinemaVideoPlayerOverlay(
                         Spacer(modifier = Modifier.width(6.dp))
                     }
 
+                    val hudModeLabel = when {
+                        currentDataSaverMode == DataSaverMode.UNLIMITED_4K || adaptiveQualityCap == MxAdaptiveQualityCap.UHD_4K -> "4K"
+                        adaptiveQualityCap == MxAdaptiveQualityCap.DATA_SAVER || adaptiveQualityCap == MxAdaptiveQualityCap.CAP_480P -> "360p"
+                        else -> "HD"
+                    }
+                    NetflixHudChipButton(
+                        icon = if (hudModeLabel == "4K") Icons.Rounded.HighQuality else Icons.Rounded.DataSaverOn,
+                        label = hudModeLabel,
+                        isAccent = hudModeLabel == "360p" || hudModeLabel == "4K",
+                        onClick = {
+                            val nextMode = when (currentDataSaverMode) {
+                                DataSaverMode.ALWAYS_SAVER -> DataSaverMode.UNLIMITED_4K
+                                DataSaverMode.UNLIMITED_4K -> DataSaverMode.AUTO
+                                else -> DataSaverMode.UNLIMITED_4K
+                            }
+                            currentDataSaverMode = nextMode
+                            onDataSaverModeChanged(nextMode)
+                            val nextCap = when (nextMode) {
+                                DataSaverMode.ALWAYS_SAVER -> MxAdaptiveQualityCap.DATA_SAVER
+                                DataSaverMode.UNLIMITED_4K -> MxAdaptiveQualityCap.UHD_4K
+                                DataSaverMode.ALWAYS_HD -> MxAdaptiveQualityCap.CAP_1080P
+                                DataSaverMode.AUTO -> if (NetworkDataSaverHelper.shouldUseLowDataCap(nextMode, networkStatus)) {
+                                    MxAdaptiveQualityCap.DATA_SAVER
+                                } else {
+                                    MxAdaptiveQualityCap.UHD_4K
+                                }
+                            }
+                            applyQualityCap(nextCap)
+                            if (nextMode == DataSaverMode.UNLIMITED_4K && variants.size > 1) {
+                                val bestIdx = NetworkDataSaverHelper.selectOptimalVariantIndex(
+                                    variants = variants,
+                                    preferDataSaver = false,
+                                    preferHindi = true,
+                                    preferUhd4k = true
+                                )
+                                if (bestIdx != activeVariantIndex) {
+                                    pendingSeekRestoreMs = exoPlayer.currentPosition.coerceAtLeast(0L)
+                                    activeVariantIndex = bestIdx
+                                }
+                            }
+                            doubleTapFeedbackText = "${nextMode.label} (${NetworkDataSaverHelper.estimateHourlyDataLabel(nextCap.maxBitrateBps, nextMode == DataSaverMode.UNLIMITED_4K)})"
+                            lastTapResetToken++
+                        },
+                        testTag = "mx_data_saver_toggle_btn"
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+
+                    if (gpuEnhancerAvailable) {
+                        NetflixHudChipButton(
+                            icon = Icons.Rounded.AutoAwesome,
+                            label = if (enhanceSettings.isEnhanced) "HD+" else "Orig",
+                            isAccent = enhanceSettings.isEnhanced,
+                            onClick = {
+                                val nextPreset = if (enhanceSettings.isEnhanced) {
+                                    PictureEnhancePreset.ORIGINAL
+                                } else {
+                                    if (currentDataSaverMode == DataSaverMode.UNLIMITED_4K) {
+                                        PictureEnhancePreset.UHD_4K_MASTER
+                                    } else {
+                                        PictureEnhancePreset.AI_VIVID_HD
+                                    }
+                                }
+                                enhanceSettings = PictureEnhanceSettings(
+                                    presetName = nextPreset.label,
+                                    sharpness = nextPreset.sharpness,
+                                    contrast = nextPreset.contrast,
+                                    vibrance = nextPreset.vibrance,
+                                    shadowLift = nextPreset.shadowLift,
+                                    warmth = nextPreset.warmth,
+                                    splitCompare = enhanceSettings.splitCompare
+                                )
+                                doubleTapFeedbackText = if (nextPreset == PictureEnhancePreset.ORIGINAL) {
+                                    "Picture Enhancer: Original"
+                                } else {
+                                    "Picture Enhancer: ${nextPreset.label} ON"
+                                }
+                                lastTapResetToken++
+                            },
+                            testTag = "mx_ai_enhance_toggle_btn"
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                    }
+
                     NetflixHudChipButton(
                         icon = Icons.Rounded.HighQuality,
-                        label = activeVariant?.label?.substringBefore(" ") ?: "HD",
+                        label = detectedVideoResLabel?.substringBefore(" ")
+                            ?: activeVariant?.label?.substringBefore(" ")
+                            ?: "HD",
                         isAccent = true,
                         onClick = { activeSheet = MxPlayerSheet.QUALITY_GRAPHICS },
                         testTag = "mx_graphics_btn"
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+
+                    if (onEnterPictureInPicture != null) {
+                        IconButton(
+                            onClick = {
+                                isControlsVisible = false
+                                onEnterPictureInPicture()
+                            },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("mx_pip_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PictureInPictureAlt,
+                                contentDescription = "Picture-in-Picture",
+                                tint = Color.White
+                            )
+                        }
+                    }
 
                     IconButton(
                         onClick = toggleOrientation,
@@ -1190,6 +1650,66 @@ fun CinemaVideoPlayerOverlay(
             }
         }
 
+        // Netflix Auto-Play Next Episode Countdown Card
+        if (nextEpisodeCountdownSec >= 0 && !isInPictureInPictureMode && activeLaunchData.episodes.size > 1) {
+            val nextEp = activeLaunchData.episodes.getOrNull(currentEpisodeIndex + 1)
+            if (nextEp != null) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0xEE0B0E16),
+                    border = BorderStroke(1.dp, NetflixRed.copy(alpha = 0.7f)),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .safeDrawingPadding()
+                        .padding(18.dp)
+                        .widthIn(max = 310.dp)
+                        .testTag("next_episode_countdown_card")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Next Episode in ${nextEpisodeCountdownSec}s",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                            color = Color.White
+                        )
+                        Text(
+                            text = "Ep ${currentEpisodeIndex + 2}: ${nextEp.title}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = {
+                                    nextEpisodeCountdownSec = -1
+                                    currentEpisodeIndex++
+                                    activeVariantIndex = 0
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                            ) {
+                                Icon(Icons.Rounded.SkipNext, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Next Ep", fontWeight = FontWeight.Bold)
+                            }
+                            OutlinedButton(
+                                onClick = { nextEpisodeCountdownSec = -1 },
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.3f)),
+                                modifier = Modifier.height(48.dp)
+                            ) {
+                                Text("Cancel", color = Color.White)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Bottom Sheet Dialogs
         if (activeSheet != MxPlayerSheet.NONE) {
             Box(
@@ -1228,8 +1748,12 @@ fun CinemaVideoPlayerOverlay(
                                     variants = variants,
                                     activeVariantIndex = activeVariantIndex,
                                     embeddedVideoTracks = embeddedVideoTracks,
+                                    detectedSourceResolution = detectedVideoResLabel,
                                     adaptiveCap = adaptiveQualityCap,
-                                    graphicsTone = graphicsTone,
+                                    dataSaverMode = currentDataSaverMode,
+                                    networkStatus = networkStatus,
+                                    enhanceSettings = enhanceSettings,
+                                    gpuEnhancerAvailable = gpuEnhancerAvailable,
                                     aspectMode = aspectMode,
                                     hdAlternativeResults = hdAlternatives,
                                     isSearchingHdAlternatives = isSearchingHd,
@@ -1253,18 +1777,39 @@ fun CinemaVideoPlayerOverlay(
                                         activeSheet = MxPlayerSheet.NONE
                                     },
                                     onSelectAdaptiveCap = { cap ->
-                                        adaptiveQualityCap = cap
-                                        val maxH = cap.maxHeight
-                                        val maxW = if (maxH == Int.MAX_VALUE) Int.MAX_VALUE else (maxH * 16) / 9
-                                        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
-                                            .buildUpon()
-                                            .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
-                                            .setMaxVideoSize(maxW, maxH)
-                                            .setMaxVideoBitrate(Int.MAX_VALUE)
-                                            .build()
+                                        applyQualityCap(cap)
                                         activeSheet = MxPlayerSheet.NONE
                                     },
-                                    onSelectGraphicsTone = { graphicsTone = it },
+                                    onSelectDataSaverMode = { nextMode ->
+                                        currentDataSaverMode = nextMode
+                                        onDataSaverModeChanged(nextMode)
+                                        val cap = when (nextMode) {
+                                            DataSaverMode.ALWAYS_SAVER -> MxAdaptiveQualityCap.DATA_SAVER
+                                            DataSaverMode.ALWAYS_HD -> MxAdaptiveQualityCap.CAP_1080P
+                                            DataSaverMode.UNLIMITED_4K -> MxAdaptiveQualityCap.UHD_4K
+                                            DataSaverMode.AUTO -> if (NetworkDataSaverHelper.shouldUseLowDataCap(nextMode, networkStatus)) {
+                                                MxAdaptiveQualityCap.DATA_SAVER
+                                            } else {
+                                                MxAdaptiveQualityCap.UHD_4K
+                                            }
+                                        }
+                                        applyQualityCap(cap)
+                                        if (nextMode == DataSaverMode.UNLIMITED_4K && variants.size > 1) {
+                                            val bestIdx = NetworkDataSaverHelper.selectOptimalVariantIndex(
+                                                variants = variants,
+                                                preferDataSaver = false,
+                                                preferHindi = true,
+                                                preferUhd4k = true
+                                            )
+                                            if (bestIdx != activeVariantIndex) {
+                                                pendingSeekRestoreMs = exoPlayer.currentPosition.coerceAtLeast(0L)
+                                                activeVariantIndex = bestIdx
+                                            }
+                                        }
+                                    },
+                                    onUpdateEnhanceSettings = { nextSettings ->
+                                        enhanceSettings = nextSettings
+                                    },
                                     onSelectAspect = { aspectMode = it },
                                     onSearchBetterHdPrint = {
                                         if (!isSearchingHd) {
@@ -1272,7 +1817,8 @@ fun CinemaVideoPlayerOverlay(
                                             coroutineScope.launch {
                                                 hdAlternatives = OnlineMovieSearchService.searchHindiOrAlternativeStreams(
                                                     movieTitle = activeLaunchData.title,
-                                                    preferHd = true
+                                                    preferHd = true,
+                                                    prefer4k = currentDataSaverMode == DataSaverMode.UNLIMITED_4K || adaptiveQualityCap == MxAdaptiveQualityCap.UHD_4K
                                                 )
                                                 isSearchingHd = false
                                             }
@@ -1280,7 +1826,15 @@ fun CinemaVideoPlayerOverlay(
                                     },
                                     onSwitchToAlternativeResult = switchToAlternativeStream,
                                     onDownloadActiveVariant = {
-                                        activeVariant?.streamUrl?.let(onOpenInBrowser)
+                                        val streamUrl = activeVariant?.streamUrl
+                                        if (!streamUrl.isNullOrBlank()) {
+                                            if (onDownloadStream != null) {
+                                                onDownloadStream(activeLaunchData.title, streamUrl)
+                                                activeSheet = MxPlayerSheet.NONE
+                                            } else {
+                                                onOpenInBrowser(streamUrl)
+                                            }
+                                        }
                                     }
                                 )
                             }
@@ -1291,13 +1845,24 @@ fun CinemaVideoPlayerOverlay(
                                     variantsWithLanguage = languageVariants,
                                     activeVariantIndex = activeVariantIndex,
                                     isMuted = isAudioMuted,
+                                    hindiSubtitlesEnabled = hindiSubtitlesEnabled,
+                                    hindiVoiceDubEnabled = hindiVoiceDubEnabled,
+                                    hindiTranslatorState = hindiTranslatorState,
+                                    hasAnySubtitleSource = textTracks.isNotEmpty() || customSubtitles.isNotEmpty(),
+                                    isSearchingOnlineSubtitles = isSearchingOnlineSubtitles,
                                     hindiAlternativeResults = hindiAlternatives,
                                     isSearchingHindi = isSearchingHindi,
                                     hindiSearchAttempted = hindiSearchAttempted,
                                     onToggleMute = {
                                         isAudioMuted = !isAudioMuted
-                                        exoPlayer.volume = if (isAudioMuted) 0f else 1f
                                     },
+                                    onToggleHindiSubtitles = { enabled ->
+                                        hindiSubtitlesEnabled = enabled
+                                    },
+                                    onToggleHindiVoiceDub = { enabled ->
+                                        hindiVoiceDubEnabled = enabled
+                                    },
+                                    onSearchOnlineSubtitles = triggerOnlineSubtitleSearch,
                                     onSelectVariantIndex = { idx ->
                                         if (idx != activeVariantIndex && idx in variants.indices) {
                                             pendingSeekRestoreMs = exoPlayer.currentPosition.coerceAtLeast(0L)
@@ -1338,8 +1903,12 @@ fun CinemaVideoPlayerOverlay(
                                 SubtitlesSheetContent(
                                     textTracks = textTracks,
                                     isSubtitlesDisabled = isSubtitlesDisabled,
+                                    hindiSubtitlesEnabled = hindiSubtitlesEnabled,
+                                    isSearchingOnlineSubtitles = isSearchingOnlineSubtitles,
                                     onDisableSubtitles = {
                                         isSubtitlesDisabled = true
+                                        hindiSubtitlesEnabled = false
+                                        hindiVoiceDubEnabled = false
                                         exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
                                             .buildUpon()
                                             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
@@ -1360,6 +1929,10 @@ fun CinemaVideoPlayerOverlay(
                                         }
                                         activeSheet = MxPlayerSheet.NONE
                                     },
+                                    onToggleHindiSubtitles = { enabled ->
+                                        hindiSubtitlesEnabled = enabled
+                                    },
+                                    onSearchOnlineSubtitles = triggerOnlineSubtitleSearch,
                                     onPickSubtitleFile = {
                                         subtitleFilePicker.launch(arrayOf("*/*"))
                                     },

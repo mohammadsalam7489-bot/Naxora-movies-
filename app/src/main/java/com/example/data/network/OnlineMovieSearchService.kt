@@ -32,6 +32,7 @@ sealed interface OnlineMovieSearchState {
 
 sealed interface StreamResolveResult {
     data class Ready(val launchData: CinemaPlayerLaunchData) : StreamResolveResult
+    data class WebPortal(val message: String, val portalUrl: String) : StreamResolveResult
     data class Unavailable(val message: String, val fallbackUrl: String) : StreamResolveResult
 }
 
@@ -64,8 +65,7 @@ internal data class ArchiveItemStreamsBundle(
 
 /**
  * Live legal Open-Cinema & Public Domain Movie Search + Stream Resolver powered by
- * Internet Archive (archive.org) + official free ad-supported movie platform URL builders.
- * Zero pirated hosts or copyright-infringing scrapers.
+ * Internet Archive (archive.org), direct video/HLS stream inspection, and official free movie portals.
  */
 object OnlineMovieSearchService {
 
@@ -78,7 +78,74 @@ object OnlineMovieSearchService {
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(14, TimeUnit.SECONDS)
             .followRedirects(true)
+            .followSslRedirects(true)
             .build()
+    }
+
+    fun isDirectVideoUrl(url: String): Boolean {
+        val clean = url.trim().lowercase()
+        if (!clean.startsWith("http://") && !clean.startsWith("https://")) return false
+        if (clean.endsWith(".html") || clean.endsWith(".htm") || clean.endsWith(".php")) return false
+        return clean.endsWith(".mp4") ||
+            clean.endsWith(".mkv") ||
+            clean.endsWith(".webm") ||
+            clean.endsWith(".m3u8") ||
+            ".mp4?" in clean ||
+            ".mkv?" in clean ||
+            ".webm?" in clean ||
+            ".m3u8?" in clean ||
+            "archive.org/download/" in clean ||
+            "r2.dev/" in clean ||
+            "video-downloads.googleusercontent.com/" in clean ||
+            "googlevideo.com/videoplayback" in clean ||
+            "mime=video" in clean
+    }
+
+    internal fun extractPlayableStreamUrlsFromHtml(html: String, baseUrl: String): List<String> {
+        if (html.isBlank()) return emptyList()
+        val found = LinkedHashSet<String>()
+        val normalizedHtml = html
+            .replace("\\/", "/")
+            .replace("&amp;", "&")
+
+        val directPattern = Regex(
+            """https?://[^\s"'<>()\\]+?\.(?:mp4|mkv|webm|m3u8)(?:\?[^\s"'<>()\\]*)?""",
+            RegexOption.IGNORE_CASE
+        )
+        directPattern.findAll(normalizedHtml).forEach { match ->
+            val candidate = match.value.trimEnd(',', ';', '"', '\'')
+            val lower = candidate.lowercase()
+            if ("trailer" !in lower && ".jpg" !in lower && ".png" !in lower && ".svg" !in lower) {
+                found += candidate
+            }
+        }
+
+        val r2Pattern = Regex(
+            """https?://(?:[a-z0-9-]+\.)*r2\.dev/[^\s"'<>()\\]+|https?://video-downloads\.googleusercontent\.com/[^\s"'<>()\\]+""",
+            RegexOption.IGNORE_CASE
+        )
+        r2Pattern.findAll(normalizedHtml).forEach { match ->
+            found += match.value.trimEnd(',', ';', '"', '\'')
+        }
+
+        // Also inspect <video src="..."> or <source src="..."> relative or absolute URLs
+        val tagSrcPattern = Regex(
+            """<(?:video|source)\b[^>]*\bsrc\s*=\s*["']([^"']+)["']""",
+            RegexOption.IGNORE_CASE
+        )
+        tagSrcPattern.findAll(normalizedHtml).forEach { match ->
+            val rawSrc = match.groupValues.getOrNull(1)?.trim().orEmpty()
+            if (rawSrc.isNotBlank() && !rawSrc.startsWith("blob:", ignoreCase = true) && !rawSrc.startsWith("data:", ignoreCase = true)) {
+                val resolved = runCatching {
+                    java.net.URI(baseUrl).resolve(rawSrc).toString()
+                }.getOrNull() ?: rawSrc
+                if (resolved.startsWith("http", ignoreCase = true)) {
+                    found += resolved
+                }
+            }
+        }
+
+        return found.toList()
     }
 
     fun buildArchiveMoviesSearchUrl(query: String): String {
@@ -212,6 +279,9 @@ object OnlineMovieSearchService {
 
             val sorted = enriched.sortedByDescending { item ->
                 val hdScore = when {
+                    item.qualityLabel.contains("4K", ignoreCase = true) ||
+                        item.qualityLabel.contains("2160", ignoreCase = true) ||
+                        item.qualityLabel.contains("UHD", ignoreCase = true) -> 650_000
                     item.qualityLabel.contains("1080", ignoreCase = true) -> 400_000
                     item.qualityLabel.contains("720", ignoreCase = true) -> 280_000
                     item.qualityLabel.contains("480", ignoreCase = true) -> 120_000
@@ -234,13 +304,14 @@ object OnlineMovieSearchService {
     }
 
     /**
-     * Looks up Hindi / dubbed or higher-resolution (720p/1080p) streams for a movie title
-     * when the active video stream only contains a single audio language or low resolution.
+     * Looks up Hindi / dubbed or 4K UHD / 1080p prints for a movie title
+     * when the active video stream only contains a single audio language or lower resolution.
      */
     suspend fun searchHindiOrAlternativeStreams(
         movieTitle: String,
         desiredLanguage: String = "Hindi",
-        preferHd: Boolean = false
+        preferHd: Boolean = false,
+        prefer4k: Boolean = false
     ): List<OnlineMovieSearchResult> = withContext(Dispatchers.IO) {
         val cleanBase = MoviePosterLookupService.normalizeOnlineMovieTitle(movieTitle)
             .ifBlank { cleanMovieQuery(movieTitle) }
@@ -249,7 +320,8 @@ object OnlineMovieSearchService {
         if (cleanBase.length < 2) return@withContext emptyList()
 
         val searchQuery = when {
-            preferHd -> "$cleanBase 720p 1080p HD"
+            prefer4k -> "$cleanBase 4K 2160p UHD 1080p"
+            preferHd -> "$cleanBase 1080p 720p HD"
             desiredLanguage.equals("English", ignoreCase = true) -> cleanBase
             else -> "$cleanBase $desiredLanguage"
         }
@@ -261,8 +333,10 @@ object OnlineMovieSearchService {
     }
 
     /**
-     * Resolves an Archive.org movie/series item, direct video URL, or title query into playable
-     * multi-quality streams, subtitles, and episodes for in-app MX-Player-style playback.
+     * Resolves an Archive.org movie/series item, direct R2/Google/MP4 stream URL, or web host portal
+     * into playable multi-quality streams for the in-app Enhanced MX ExoPlayer — OR returns
+     * StreamResolveResult.WebPortal so interactive host pages run inside our in-app stream-catcher
+     * WebView without accidentally dumping downloads into the user's phone storage.
      */
     suspend fun resolveStreamForInAppPlayer(
         title: String,
@@ -270,18 +344,12 @@ object OnlineMovieSearchService {
         targetUrl: String,
         searchFallbackQuery: String = title
     ): StreamResolveResult = withContext(Dispatchers.IO) {
-        val directLower = targetUrl.lowercase()
-        if (directLower.endsWith(".mp4") || directLower.endsWith(".mkv") ||
-            directLower.endsWith(".webm") || directLower.endsWith(".m3u8") ||
-            directLower.contains("archive.org/download/")
-        ) {
-            val variant = StreamQualityVariant(
-                label = "Original Stream",
-                streamUrl = targetUrl,
-                formatLabel = guessFormatFromUrl(targetUrl)
-            )
-            // If it's an Archive download URL, also try to fetch sibling resolutions + subtitles
-            val archiveId = extractArchiveIdentifierFromUrl(targetUrl)
+        val trimmedUrl = targetUrl.trim()
+        val directLower = trimmedUrl.lowercase()
+
+        // Case 0: Immediate direct video / HLS / R2 / Google Video Downloads stream
+        if (isDirectVideoUrl(trimmedUrl)) {
+            val archiveId = extractArchiveIdentifierFromUrl(trimmedUrl)
             if (!archiveId.isNullOrBlank()) {
                 val bundle = fetchStreamsBundleForIdentifier(archiveId)
                 if (bundle != null && bundle.episodes.isNotEmpty()) {
@@ -292,24 +360,29 @@ object OnlineMovieSearchService {
                             archiveDetailsUrl = "https://archive.org/details/$archiveId",
                             episodes = bundle.episodes,
                             subtitles = bundle.subtitles,
-                            fallbackDirectUrl = targetUrl
+                            fallbackDirectUrl = trimmedUrl
                         )
                     )
                 }
             }
+            val variant = StreamQualityVariant(
+                label = "HD Direct Stream",
+                streamUrl = trimmedUrl,
+                formatLabel = guessFormatFromUrl(trimmedUrl)
+            )
             return@withContext StreamResolveResult.Ready(
                 CinemaPlayerLaunchData(
                     title = title,
                     subtitleMeta = subtitleMeta,
-                    archiveDetailsUrl = archiveId?.let { "https://archive.org/details/$it" } ?: targetUrl,
+                    archiveDetailsUrl = archiveId?.let { "https://archive.org/details/$it" } ?: trimmedUrl,
                     episodes = listOf(StreamEpisodeItem(index = 0, title = title, variants = listOf(variant))),
-                    fallbackDirectUrl = targetUrl
+                    fallbackDirectUrl = trimmedUrl
                 )
             )
         }
 
         // Case 1: Archive details URL -> /metadata/{id}/files
-        val explicitId = extractArchiveIdentifierFromUrl(targetUrl)
+        val explicitId = extractArchiveIdentifierFromUrl(trimmedUrl)
         if (!explicitId.isNullOrBlank()) {
             val bundle = fetchStreamsBundleForIdentifier(explicitId)
             if (bundle != null && bundle.episodes.isNotEmpty()) {
@@ -320,50 +393,167 @@ object OnlineMovieSearchService {
                         archiveDetailsUrl = "https://archive.org/details/$explicitId",
                         episodes = bundle.episodes,
                         subtitles = bundle.subtitles,
-                        fallbackDirectUrl = targetUrl
+                        fallbackDirectUrl = trimmedUrl
                     )
                 )
             }
         }
 
-        // Case 2: Search Archive.org for the title/query and resolve the top downloadable item
-        val cleanSearch = cleanMovieQuery(
-            extractArchiveSearchQuery(targetUrl) ?: searchFallbackQuery.ifBlank { title }
-        ).replace(Regex("[^\\p{L}\\p{N}\\s]"), " ").trim()
-
-        if (cleanSearch.length >= 2) {
-            try {
-                val lucene = "(title:($cleanSearch) OR creator:($cleanSearch) OR subject:($cleanSearch)) AND mediatype:(movies)"
-                val encodedLucene = URLEncoder.encode(lucene, "UTF-8")
-                val searchUrl = "https://archive.org/advancedsearch.php?q=$encodedLucene" +
-                    "&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=creator&fl%5B%5D=year" +
-                    "&fl%5B%5D=description&fl%5B%5D=downloads&sort%5B%5D=downloads+desc" +
-                    "&rows=5&output=json"
-                val docs = fetchArchiveMovieDocs(searchUrl)
-                for (doc in docs) {
-                    val bundle = fetchStreamsBundleForIdentifier(doc.identifier)
-                    if (bundle != null && bundle.episodes.isNotEmpty()) {
-                        return@withContext StreamResolveResult.Ready(
-                            CinemaPlayerLaunchData(
-                                title = title.ifBlank { doc.title },
-                                subtitleMeta = subtitleMeta.ifBlank { "${doc.year} • ${doc.creator}" },
-                                archiveDetailsUrl = "https://archive.org/details/${doc.identifier}",
-                                episodes = bundle.episodes,
-                                subtitles = bundle.subtitles,
-                                fallbackDirectUrl = "https://archive.org/details/${doc.identifier}"
-                            )
-                        )
-                    }
-                }
-            } catch (_: Exception) {
-                // Fall through to Unavailable with safe fallback
+        // Case 2: Inspect external HTTP URL (follow redirects, check Content-Type or embedded HTML video tags)
+        if (trimmedUrl.startsWith("http://", ignoreCase = true) || trimmedUrl.startsWith("https://", ignoreCase = true)) {
+            val inspected = inspectExternalUrlForVideo(title, subtitleMeta, trimmedUrl)
+            if (inspected != null) {
+                return@withContext inspected
             }
+        }
+
+        // Case 3: Archive.org search fallback ONLY if URL is blank or already an Archive search link
+        if (trimmedUrl.isBlank() || "archive.org" in directLower) {
+            val cleanSearch = cleanMovieQuery(
+                extractArchiveSearchQuery(trimmedUrl) ?: searchFallbackQuery.ifBlank { title }
+            ).replace(Regex("[^\\p{L}\\p{N}\\s]"), " ").trim()
+
+            if (cleanSearch.length >= 2) {
+                try {
+                    val lucene = "(title:($cleanSearch) OR creator:($cleanSearch) OR subject:($cleanSearch)) AND mediatype:(movies)"
+                    val encodedLucene = URLEncoder.encode(lucene, "UTF-8")
+                    val searchUrl = "https://archive.org/advancedsearch.php?q=$encodedLucene" +
+                        "&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=creator&fl%5B%5D=year" +
+                        "&fl%5B%5D=description&fl%5B%5D=downloads&sort%5B%5D=downloads+desc" +
+                        "&rows=5&output=json"
+                    val docs = fetchArchiveMovieDocs(searchUrl)
+                    for (doc in docs) {
+                        val bundle = fetchStreamsBundleForIdentifier(doc.identifier)
+                        if (bundle != null && bundle.episodes.isNotEmpty()) {
+                            return@withContext StreamResolveResult.Ready(
+                                CinemaPlayerLaunchData(
+                                    title = title.ifBlank { doc.title },
+                                    subtitleMeta = subtitleMeta.ifBlank { "${doc.year} • ${doc.creator}" },
+                                    archiveDetailsUrl = "https://archive.org/details/${doc.identifier}",
+                                    episodes = bundle.episodes,
+                                    subtitles = bundle.subtitles,
+                                    fallbackDirectUrl = "https://archive.org/details/${doc.identifier}"
+                                )
+                            )
+                        }
+                    }
+                } catch (_: Exception) {
+                    // Fall through
+                }
+            }
+        }
+
+        // Case 4: Interactive JS host page (transfer.it, filesdl, etc.) -> run in Smart In-App Stream Catcher
+        if (trimmedUrl.startsWith("http://", ignoreCase = true) || trimmedUrl.startsWith("https://", ignoreCase = true)) {
+            return@withContext StreamResolveResult.WebPortal(
+                message = "Opening smart in-app player — any video stream or download link will play straight in Enhanced HD!",
+                portalUrl = trimmedUrl
+            )
         }
 
         StreamResolveResult.Unavailable(
             message = "Direct stream abhi available nahi hua — aap browser me open karke dekh sakte hain.",
-            fallbackUrl = targetUrl
+            fallbackUrl = trimmedUrl
         )
+    }
+
+    private fun inspectExternalUrlForVideo(
+        title: String,
+        subtitleMeta: String,
+        targetUrl: String
+    ): StreamResolveResult? {
+        return try {
+            val req = Request.Builder()
+                .url(targetUrl)
+                .header(
+                    "User-Agent",
+                    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+                )
+                .header("Range", "bytes=0-131071")
+                .get()
+                .build()
+
+            client.newCall(req).execute().use { resp ->
+                val finalUrl = resp.request.url.toString()
+                val contentType = resp.header("Content-Type")?.lowercase().orEmpty()
+                val disposition = resp.header("Content-Disposition")?.lowercase().orEmpty()
+
+                val isBinaryVideo = contentType.startsWith("video/") ||
+                    "application/octet-stream" in contentType ||
+                    "binary/octet-stream" in contentType ||
+                    "mpegurl" in contentType ||
+                    ".mp4" in disposition ||
+                    ".mkv" in disposition ||
+                    ".webm" in disposition ||
+                    isDirectVideoUrl(finalUrl)
+
+                if (resp.isSuccessful && isBinaryVideo && "text/html" !in contentType) {
+                    val fmt = when {
+                        ".mkv" in finalUrl.lowercase() || ".mkv" in disposition -> "MKV"
+                        ".m3u8" in finalUrl.lowercase() || "mpegurl" in contentType -> "HLS"
+                        ".webm" in finalUrl.lowercase() -> "WEBM"
+                        else -> "MP4"
+                    }
+                    return StreamResolveResult.Ready(
+                        CinemaPlayerLaunchData(
+                            title = title,
+                            subtitleMeta = subtitleMeta,
+                            archiveDetailsUrl = targetUrl,
+                            episodes = listOf(
+                                StreamEpisodeItem(
+                                    index = 0,
+                                    title = title,
+                                    variants = listOf(
+                                        StreamQualityVariant(
+                                            label = "HD Direct ($fmt)",
+                                            streamUrl = finalUrl,
+                                            formatLabel = fmt
+                                        )
+                                    )
+                                )
+                            ),
+                            fallbackDirectUrl = targetUrl
+                        )
+                    )
+                }
+
+                if ("text/html" in contentType) {
+                    val htmlSnippet = resp.body?.string()?.take(180_000).orEmpty()
+                    val extracted = extractPlayableStreamUrlsFromHtml(htmlSnippet, finalUrl)
+                    if (extracted.isNotEmpty()) {
+                        val variants = extracted.take(6).mapIndexed { idx, streamUrl ->
+                            val lowerUrl = streamUrl.lowercase()
+                            val parsedHeight = Regex("(\\d{3,4})p").find(lowerUrl)?.groupValues?.getOrNull(1)?.toIntOrNull()
+                                ?: if ("4k" in lowerUrl || "uhd" in lowerUrl) 2160 else 0
+                            val q = when {
+                                parsedHeight >= 2000 || "4k" in lowerUrl || "uhd" in lowerUrl -> "4K UHD"
+                                parsedHeight > 0 -> "${parsedHeight}p"
+                                idx == 0 -> "HD Stream"
+                                else -> "Mirror ${idx + 1}"
+                            }
+                            StreamQualityVariant(
+                                label = q,
+                                streamUrl = streamUrl,
+                                formatLabel = guessFormatFromUrl(streamUrl),
+                                heightPx = parsedHeight
+                            )
+                        }
+                        return StreamResolveResult.Ready(
+                            CinemaPlayerLaunchData(
+                                title = title,
+                                subtitleMeta = subtitleMeta,
+                                archiveDetailsUrl = finalUrl,
+                                episodes = listOf(StreamEpisodeItem(index = 0, title = title, variants = variants)),
+                                fallbackDirectUrl = targetUrl
+                            )
+                        )
+                    }
+                }
+                null
+            }
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun fetchArchiveMovieDocs(url: String): List<ArchiveMovieDoc> {
@@ -466,7 +656,7 @@ object OnlineMovieSearchService {
 
                 val heightPx = obj["height"]?.toString()?.toIntOrNull()
                     ?: Regex("(\\d{3,4})p").find(lower)?.groupValues?.getOrNull(1)?.toIntOrNull()
-                    ?: 0
+                    ?: if ("4k" in lower || "uhd" in lower) 2160 else 0
                 val sizeBytes = obj["size"]?.toString()?.toLongOrNull() ?: 0L
                 val lengthSec = parseDurationSeconds(obj["length"]?.toString())
                 val isOriginal = (obj["source"] as? String).equals("original", ignoreCase = true)
@@ -506,6 +696,8 @@ object OnlineMovieSearchService {
                         .distinctBy { "${it.heightPx}_${it.format}_${it.languageTag.orEmpty()}" }
                         .map { raw ->
                             val resLabel = when {
+                                raw.heightPx >= 2000 -> "4K UHD"
+                                raw.heightPx >= 1400 -> "2K QHD"
                                 raw.heightPx >= 1000 -> "1080p HD"
                                 raw.heightPx >= 700 -> "720p HD"
                                 raw.heightPx >= 460 -> "480p SD"
@@ -642,7 +834,7 @@ object OnlineMovieSearchService {
 
                 val heightPx = obj["height"]?.toString()?.toIntOrNull()
                     ?: Regex("(\\d{3,4})p").find(lower)?.groupValues?.getOrNull(1)?.toIntOrNull()
-                    ?: 0
+                    ?: if ("4k" in lower || "uhd" in lower) 2160 else 0
                 val sizeBytes = obj["size"]?.toString()?.toLongOrNull() ?: 0L
                 val lengthSec = parseDurationSeconds(obj["length"]?.toString())
                 val isTrailerOrSample = ("trailer" in lower || "sample" in lower || "preview" in lower) &&
@@ -651,6 +843,8 @@ object OnlineMovieSearchService {
                 val isLowRes = "_512kb" in lower || "_small" in lower || (heightPx in 1..380)
 
                 val resBonus = when {
+                    heightPx >= 2000 -> 75
+                    heightPx >= 1400 -> 60
                     heightPx >= 1000 -> 50
                     heightPx >= 700 -> 35
                     heightPx >= 480 -> 18
@@ -679,6 +873,8 @@ object OnlineMovieSearchService {
 
             val chosenName = bestName ?: return null
             val qLabel = when {
+                bestHeightPx >= 2000 -> "4K UHD"
+                bestHeightPx >= 1400 -> "2K QHD"
                 bestHeightPx >= 1000 -> "1080p HD"
                 bestHeightPx >= 700 -> "720p HD"
                 bestHeightPx >= 460 -> "480p SD"

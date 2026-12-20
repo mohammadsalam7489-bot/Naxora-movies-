@@ -18,15 +18,19 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Compare
+import androidx.compose.material.icons.rounded.DataSaverOn
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Subtitles
-import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -35,7 +39,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -54,6 +62,8 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import com.example.model.CinemaPlayerLaunchData
 import com.example.model.OnlineMovieSearchResult
 import com.example.model.StreamQualityVariant
+import com.example.ui.player.PictureEnhancePreset
+import com.example.ui.player.PictureEnhanceSettings
 import com.example.ui.theme.CinemaCardSurface
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ElectricCyanContainer
@@ -67,7 +77,12 @@ import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VerifiedGreen
+import com.example.util.DataSaverMode
+import com.example.util.HindiTranslatorState
+import com.example.util.NetworkDataSaverHelper
+import com.example.util.NetworkStatusInfo
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 internal enum class MxAspectMode(val label: String, val resizeMode: Int) {
     FIT("Fit", AspectRatioFrameLayout.RESIZE_MODE_FIT),
@@ -76,17 +91,12 @@ internal enum class MxAspectMode(val label: String, val resizeMode: Int) {
     WIDE("Wide 16:9", AspectRatioFrameLayout.RESIZE_MODE_FIXED_WIDTH)
 }
 
-internal enum class MxGraphicsTone(val label: String, val tintColor: Color) {
-    STANDARD("Original", Color.Transparent),
-    CINEMA_CONTRAST("Cinema Dark", Color(0x18000818)),
-    VIVID_WARM("Night Warm", Color(0x20FF8A00)),
-    COOL_CRISP("Crisp Cool", Color(0x1400D4FF))
-}
-
-internal enum class MxAdaptiveQualityCap(val label: String, val maxHeight: Int) {
-    MAX_HD("Auto (Max HD)", Int.MAX_VALUE),
-    CAP_720P("720p HD", 720),
-    CAP_480P("480p Saver", 480)
+internal enum class MxAdaptiveQualityCap(val label: String, val maxHeight: Int, val maxBitrateBps: Int) {
+    DATA_SAVER("360p Data Saver", 360, 450_000),
+    CAP_480P("480p Eco", 480, 950_000),
+    CAP_720P("720p HD", 720, 2_800_000),
+    CAP_1080P("1080p Full HD", 1080, 8_000_000),
+    UHD_4K("4K UHD (Uncapped 5G)", 2160, Int.MAX_VALUE)
 }
 
 internal data class DetectedAudioTrackUi(
@@ -121,25 +131,343 @@ internal fun QualityAndGraphicsSheetContent(
     variants: List<StreamQualityVariant>,
     activeVariantIndex: Int,
     embeddedVideoTracks: List<DetectedVideoTrackUi>,
+    detectedSourceResolution: String?,
     adaptiveCap: MxAdaptiveQualityCap,
-    graphicsTone: MxGraphicsTone,
+    dataSaverMode: DataSaverMode,
+    networkStatus: NetworkStatusInfo,
+    enhanceSettings: PictureEnhanceSettings,
+    gpuEnhancerAvailable: Boolean,
     aspectMode: MxAspectMode,
     hdAlternativeResults: List<OnlineMovieSearchResult>,
     isSearchingHdAlternatives: Boolean,
     onSelectVariant: (Int) -> Unit,
     onSelectEmbeddedVideoTrack: (DetectedVideoTrackUi) -> Unit,
     onSelectAdaptiveCap: (MxAdaptiveQualityCap) -> Unit,
-    onSelectGraphicsTone: (MxGraphicsTone) -> Unit,
+    onSelectDataSaverMode: (DataSaverMode) -> Unit,
+    onUpdateEnhanceSettings: (PictureEnhanceSettings) -> Unit,
     onSelectAspect: (MxAspectMode) -> Unit,
     onSearchBetterHdPrint: () -> Unit,
     onSwitchToAlternativeResult: (OnlineMovieSearchResult) -> Unit,
     onDownloadActiveVariant: () -> Unit
 ) {
-    Text(
-        text = "Video Quality & Picture",
-        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-        color = TextPrimary
-    )
+    val is4kUnlimited = dataSaverMode == DataSaverMode.UNLIMITED_4K || adaptiveCap == MxAdaptiveQualityCap.UHD_4K
+    val cardAccentColor = when {
+        adaptiveCap == MxAdaptiveQualityCap.DATA_SAVER || adaptiveCap == MxAdaptiveQualityCap.CAP_480P -> VerifiedGreen
+        is4kUnlimited -> ElectricCyan
+        else -> OfficialGold
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "Quality, 4K UHD & AI Picture",
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            color = TextPrimary,
+            modifier = Modifier.weight(1f)
+        )
+        if (!detectedSourceResolution.isNullOrBlank()) {
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = ElectricCyanContainer,
+                border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.6f))
+            ) {
+                Text(
+                    text = "Source: $detectedSourceResolution",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = ElectricCyan,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
+        }
+    }
+
+    // Network Mode Card (Data Saver <-> Unlimited 5G 4K UHD)
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = CinemaCardSurface,
+        border = BorderStroke(1.dp, cardAccentColor.copy(alpha = 0.65f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("data_saver_control_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = if (is4kUnlimited) Icons.Rounded.HighQuality else Icons.Rounded.DataSaverOn,
+                        contentDescription = null,
+                        tint = cardAccentColor,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Column {
+                        Text(
+                            text = if (is4kUnlimited) {
+                                "Unlimited 5G / 4K UHD • ${networkStatus.label}"
+                            } else {
+                                "Net Speed Mode • ${networkStatus.label}"
+                            },
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = cardAccentColor
+                        )
+                        val usageEstimate = NetworkDataSaverHelper.estimateHourlyDataLabel(
+                            bitrateBps = adaptiveCap.maxBitrateBps,
+                            is4kMode = is4kUnlimited
+                        )
+                        Text(
+                            text = if (is4kUnlimited) {
+                                "Uncapped 2160p max bitrate + 60s buffer ($usageEstimate)"
+                            } else {
+                                "Est. usage: $usageEstimate • AI HDR+ keeps stream sharp"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary
+                        )
+                    }
+                }
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                DataSaverMode.entries.forEach { mode ->
+                    val selected = dataSaverMode == mode
+                    val modeColor = if (mode == DataSaverMode.UNLIMITED_4K) ElectricCyan else VerifiedGreen
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (selected) modeColor.copy(alpha = 0.18f) else MidnightSurfaceHigh,
+                        border = BorderStroke(1.dp, if (selected) modeColor else MidnightBorder),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onSelectDataSaverMode(mode) }
+                            .testTag("data_saver_mode_${mode.id}")
+                    ) {
+                        Text(
+                            text = mode.label,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            ),
+                            color = if (selected) modeColor else TextPrimary,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // Real-time GPU Video Picture Quality Enhancer Card
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = CinemaCardSurface,
+        border = BorderStroke(
+            1.dp,
+            if (enhanceSettings.isEnhanced && gpuEnhancerAvailable) {
+                OfficialGold.copy(alpha = 0.65f)
+            } else {
+                MidnightBorder
+            }
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("gpu_picture_enhancer_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        tint = OfficialGold,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Column {
+                        Text(
+                            text = if (gpuEnhancerAvailable) "GPU Picture Quality Engine" else "GPU Shader Unavailable on Device",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = OfficialGold
+                        )
+                        val activePreset = PictureEnhancePreset.entries.firstOrNull {
+                            it.label == enhanceSettings.presetName
+                        }
+                        Text(
+                            text = activePreset?.description ?: "Custom sharpness, HDR contrast & color clarity",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary
+                        )
+                    }
+                }
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                PictureEnhancePreset.entries.forEach { preset ->
+                    val selected = enhanceSettings.presetName == preset.label
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (selected) OfficialGoldBg else MidnightSurfaceHigh,
+                        border = BorderStroke(1.dp, if (selected) OfficialGold else MidnightBorder),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(enabled = gpuEnhancerAvailable) {
+                                onUpdateEnhanceSettings(
+                                    PictureEnhanceSettings(
+                                        presetName = preset.label,
+                                        sharpness = preset.sharpness,
+                                        contrast = preset.contrast,
+                                        vibrance = preset.vibrance,
+                                        shadowLift = preset.shadowLift,
+                                        warmth = preset.warmth,
+                                        splitCompare = enhanceSettings.splitCompare
+                                    )
+                                )
+                            }
+                            .testTag("enhance_preset_${preset.name.lowercase()}")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            if (selected) {
+                                Icon(Icons.Rounded.Check, contentDescription = null, tint = OfficialGold, modifier = Modifier.size(14.dp))
+                            }
+                            Text(
+                                text = preset.label,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                ),
+                                color = if (selected) OfficialGold else TextPrimary
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (gpuEnhancerAvailable) {
+                EnhanceSliderRow(
+                    label = "Edge Sharpness (HD Clarity)",
+                    valueText = "${(enhanceSettings.sharpness * 100f).roundToInt()}%",
+                    value = enhanceSettings.sharpness,
+                    valueRange = 0f..1.2f,
+                    accentColor = OfficialGold,
+                    onValueChange = { next ->
+                        onUpdateEnhanceSettings(
+                            enhanceSettings.copy(presetName = "Custom", sharpness = next)
+                        )
+                    }
+                )
+
+                EnhanceSliderRow(
+                    label = "HDR Shadow Detail",
+                    valueText = "${(enhanceSettings.shadowLift * 100f).roundToInt()}%",
+                    value = enhanceSettings.shadowLift,
+                    valueRange = 0f..0.75f,
+                    accentColor = ElectricCyan,
+                    onValueChange = { next ->
+                        onUpdateEnhanceSettings(
+                            enhanceSettings.copy(presetName = "Custom", shadowLift = next)
+                        )
+                    }
+                )
+
+                EnhanceSliderRow(
+                    label = "Dynamic Contrast",
+                    valueText = "${(enhanceSettings.contrast * 100f).roundToInt()}%",
+                    value = enhanceSettings.contrast,
+                    valueRange = -0.25f..0.5f,
+                    accentColor = NetflixRed,
+                    onValueChange = { next ->
+                        onUpdateEnhanceSettings(
+                            enhanceSettings.copy(presetName = "Custom", contrast = next)
+                        )
+                    }
+                )
+
+                EnhanceSliderRow(
+                    label = "Color Vibrance",
+                    valueText = "${(enhanceSettings.vibrance * 100f).roundToInt()}%",
+                    value = enhanceSettings.vibrance,
+                    valueRange = -0.25f..0.65f,
+                    accentColor = VerifiedGreen,
+                    onValueChange = { next ->
+                        onUpdateEnhanceSettings(
+                            enhanceSettings.copy(presetName = "Custom", vibrance = next)
+                        )
+                    }
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Compare,
+                            contentDescription = null,
+                            tint = if (enhanceSettings.splitCompare) OfficialGold else TextSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Column {
+                            Text(
+                                text = "A/B Split Compare",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = TextPrimary
+                            )
+                            Text(
+                                text = "Left: Original • Right: Enhanced",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary
+                            )
+                        }
+                    }
+                    Switch(
+                        checked = enhanceSettings.splitCompare,
+                        onCheckedChange = { checked ->
+                            onUpdateEnhanceSettings(enhanceSettings.copy(splitCompare = checked))
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.Black,
+                            checkedTrackColor = OfficialGold
+                        ),
+                        modifier = Modifier.testTag("enhance_split_compare_switch")
+                    )
+                }
+            }
+        }
+    }
 
     if (variants.isNotEmpty()) {
         Text("Stream Resolution", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
@@ -228,7 +556,7 @@ internal fun QualityAndGraphicsSheetContent(
         }
     }
 
-    // Find Higher HD Print fallback when source has limited resolution
+    // Find 4K UHD / 1080p Print when current link only hosts lower resolution
     OutlinedButton(
         onClick = onSearchBetterHdPrint,
         enabled = !isSearchingHdAlternatives,
@@ -242,11 +570,11 @@ internal fun QualityAndGraphicsSheetContent(
         if (isSearchingHdAlternatives) {
             CircularProgressIndicator(color = OfficialGold, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Searching 720p/1080p Prints…", color = OfficialGold)
+            Text("Searching 4K UHD / 1080p Prints…", color = OfficialGold)
         } else {
             Icon(Icons.Rounded.HighQuality, contentDescription = null, tint = OfficialGold, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Find Higher HD Print (720p / 1080p)", color = OfficialGold)
+            Text("Find 4K UHD / 1080p Print Online", color = OfficialGold)
         }
     }
 
@@ -255,37 +583,6 @@ internal fun QualityAndGraphicsSheetContent(
             Text("Available Online Prints", style = MaterialTheme.typography.labelMedium, color = VerifiedGreen)
             hdAlternativeResults.take(3).forEach { alt ->
                 AlternativeStreamSwitchRow(alt = alt, onSelect = { onSwitchToAlternativeResult(alt) })
-            }
-        }
-    }
-
-    Text("Picture Tone", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        MxGraphicsTone.entries.forEach { tone ->
-            val selected = graphicsTone == tone
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = if (selected) OfficialGoldBg else MidnightSurfaceHigh,
-                border = BorderStroke(1.dp, if (selected) OfficialGold else MidnightBorder),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable { onSelectGraphicsTone(tone) }
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Icon(Icons.Rounded.Tune, contentDescription = null, tint = if (selected) OfficialGold else TextSecondary, modifier = Modifier.size(14.dp))
-                    Text(
-                        text = tone.label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (selected) OfficialGold else TextPrimary
-                    )
-                }
             }
         }
     }
@@ -336,10 +633,18 @@ internal fun AudioLanguageSheetContent(
     variantsWithLanguage: List<Pair<Int, StreamQualityVariant>>,
     activeVariantIndex: Int,
     isMuted: Boolean,
+    hindiSubtitlesEnabled: Boolean,
+    hindiVoiceDubEnabled: Boolean,
+    hindiTranslatorState: HindiTranslatorState,
+    hasAnySubtitleSource: Boolean,
+    isSearchingOnlineSubtitles: Boolean,
     hindiAlternativeResults: List<OnlineMovieSearchResult>,
     isSearchingHindi: Boolean,
     hindiSearchAttempted: Boolean,
     onToggleMute: () -> Unit,
+    onToggleHindiSubtitles: (Boolean) -> Unit,
+    onToggleHindiVoiceDub: (Boolean) -> Unit,
+    onSearchOnlineSubtitles: () -> Unit,
     onSelectVariantIndex: (Int) -> Unit,
     onSelectAudioTrack: (DetectedAudioTrackUi) -> Unit,
     onSearchHindiAudioStream: () -> Unit,
@@ -351,12 +656,133 @@ internal fun AudioLanguageSheetContent(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = "Audio & Language",
+            text = "Audio, Hindi Dub & Translation",
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
             color = TextPrimary
         )
-        OutlinedButton(onClick = onToggleMute, modifier = Modifier.height(44.dp)) {
+        OutlinedButton(onClick = onToggleMute, modifier = Modifier.height(48.dp)) {
             Text(if (isMuted) "Unmute" else "Mute", color = Color.White)
+        }
+    }
+
+    // Live Hindi Translation & Hindi Voice Assist Card (works on English-only movie links with captions)
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = CinemaCardSurface,
+        border = BorderStroke(
+            1.dp,
+            if (hindiSubtitlesEnabled || hindiVoiceDubEnabled) OfficialGold.copy(alpha = 0.7f) else MidnightBorder
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("hindi_assist_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Rounded.Translate, contentDescription = null, tint = OfficialGold, modifier = Modifier.size(18.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Live Hindi Subtitles & Voice Dub (Beta)",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = OfficialGold
+                    )
+                    Text(
+                        text = "Converts English captions to Hindi on-device & speaks Hindi dialogue with background ducking.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary
+                    )
+                }
+            }
+
+            if (hindiTranslatorState is HindiTranslatorState.DownloadingModel) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CircularProgressIndicator(color = OfficialGold, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                    Text(
+                        text = "Downloading offline Hindi pack (~30 MB) once…",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = OfficialGold
+                    )
+                }
+            } else if (hindiTranslatorState is HindiTranslatorState.Error) {
+                Text(
+                    text = hindiTranslatorState.message,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = NetflixRed
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Live Hindi Subtitles", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                    Text("Auto-translate English CC -> हिन्दी", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                }
+                Switch(
+                    checked = hindiSubtitlesEnabled,
+                    onCheckedChange = onToggleHindiSubtitles,
+                    colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = OfficialGold),
+                    modifier = Modifier.testTag("toggle_live_hindi_subs")
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Rounded.RecordVoiceOver, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(18.dp))
+                    Column {
+                        Text("Hindi Voice Assist (Spoken)", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                        Text("Speaks Hindi dialogue + lowers English audio", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                    }
+                }
+                Switch(
+                    checked = hindiVoiceDubEnabled,
+                    onCheckedChange = onToggleHindiVoiceDub,
+                    colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = ElectricCyan),
+                    modifier = Modifier.testTag("toggle_hindi_voice_dub")
+                )
+            }
+
+            if (!hasAnySubtitleSource) {
+                OutlinedButton(
+                    onClick = onSearchOnlineSubtitles,
+                    enabled = !isSearchingOnlineSubtitles,
+                    border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.65f)),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("auto_find_subtitles_audio_btn")
+                ) {
+                    if (isSearchingOnlineSubtitles) {
+                        CircularProgressIndicator(color = ElectricCyan, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Searching Subtitles Online…", color = ElectricCyan)
+                    } else {
+                        Icon(Icons.Rounded.Search, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Auto-Fetch Hindi / English Subtitles Online", color = ElectricCyan)
+                    }
+                }
+            }
         }
     }
 
@@ -455,7 +881,7 @@ internal fun AudioLanguageSheetContent(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = "Only 1 audio track is embedded inside this video file.",
+                    text = "This video URL only embeds 1 audio track (so a native Hindi audio track cannot be extracted from the file itself). Search for a Hindi-dubbed print or use Live Hindi Subtitles + Voice Assist above.",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary
                 )
@@ -485,7 +911,7 @@ internal fun AudioLanguageSheetContent(
 
     if (hindiSearchAttempted && !isSearchingHindi && hindiAlternativeResults.isEmpty()) {
         Text(
-            text = "No Hindi-dubbed online print found for this title. You can add Hindi subtitles under CC.",
+            text = "No Hindi-dubbed online print found for this title. Tap Auto-Fetch Subtitles above or add .SRT under CC for Live Hindi Subtitles.",
             style = MaterialTheme.typography.bodySmall,
             color = OfficialGold
         )
@@ -503,8 +929,12 @@ internal fun AudioLanguageSheetContent(
 internal fun SubtitlesSheetContent(
     textTracks: List<DetectedTextTrackUi>,
     isSubtitlesDisabled: Boolean,
+    hindiSubtitlesEnabled: Boolean,
+    isSearchingOnlineSubtitles: Boolean,
     onDisableSubtitles: () -> Unit,
     onSelectSubtitleTrack: (DetectedTextTrackUi) -> Unit,
+    onToggleHindiSubtitles: (Boolean) -> Unit,
+    onSearchOnlineSubtitles: () -> Unit,
     onPickSubtitleFile: () -> Unit,
     onAddSubtitleUrl: (String) -> Unit
 ) {
@@ -512,10 +942,44 @@ internal fun SubtitlesSheetContent(
     var subtitleUrlInput by remember { mutableStateOf("") }
 
     Text(
-        text = "Subtitles / CC",
+        text = "Subtitles / CC (Hindi & English)",
         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
         color = TextPrimary
     )
+
+    OutlinedButton(
+        onClick = onSearchOnlineSubtitles,
+        enabled = !isSearchingOnlineSubtitles,
+        border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.65f)),
+        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .testTag("search_online_subtitles_btn")
+    ) {
+        if (isSearchingOnlineSubtitles) {
+            CircularProgressIndicator(color = ElectricCyan, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("Searching Subtitles Online…", color = ElectricCyan)
+        } else {
+            Icon(Icons.Rounded.Search, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("Auto-Find Hindi / English Subtitles Online", color = ElectricCyan)
+        }
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("Auto-Translate Captions to हिन्दी", style = MaterialTheme.typography.labelLarge, color = OfficialGold)
+        Switch(
+            checked = hindiSubtitlesEnabled,
+            onCheckedChange = onToggleHindiSubtitles,
+            colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = OfficialGold)
+        )
+    }
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -773,5 +1237,41 @@ private fun AlternativeStreamSwitchRow(
             }
             Icon(Icons.Rounded.PlayArrow, contentDescription = "Play", tint = VerifiedGreen)
         }
+    }
+}
+
+@Composable
+private fun EnhanceSliderRow(
+    label: String,
+    valueText: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    accentColor: Color,
+    onValueChange: (Float) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(text = label, style = MaterialTheme.typography.labelMedium, color = TextPrimary)
+            Text(
+                text = valueText,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = accentColor
+            )
+        }
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            colors = SliderDefaults.colors(
+                thumbColor = accentColor,
+                activeTrackColor = accentColor,
+                inactiveTrackColor = Color.White.copy(alpha = 0.2f)
+            ),
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }

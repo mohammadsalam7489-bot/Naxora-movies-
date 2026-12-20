@@ -107,4 +107,226 @@ class WebNexusUnitTest {
             pick!!.downloadUrl
         )
     }
+
+    @Test
+    fun `netflix recommendation engine computes dynamic match score, top 10, similar titles, and kids mode filter`() {
+        val catalog = PremiumCatalogData.allCatalogMovies
+        val target = catalog.first { !it.isUpcoming }
+
+        val top10Movies = com.example.util.NetflixRecommendationEngine.buildTop10(catalog, seriesOnly = false)
+        assertEquals(10, top10Movies.size)
+        assertTrue(top10Movies.none { it.isUpcoming })
+
+        val top10Series = com.example.util.NetflixRecommendationEngine.buildTop10(catalog, seriesOnly = true)
+        assertTrue(top10Series.isNotEmpty())
+        assertTrue(top10Series.all { it.category == PremiumMediaCategory.SERIES })
+
+        val similar = com.example.util.NetflixRecommendationEngine.findSimilarMovies(target, catalog, limit = 6)
+        assertEquals(6, similar.size)
+        assertTrue(similar.none { it.id == target.id })
+
+        val lovedScore = com.example.util.NetflixRecommendationEngine.computeMatchPercent(
+            movie = target,
+            allMovies = catalog,
+            ratings = mapOf(target.id to com.example.model.TitleRating.DOUBLE_THUMBS_UP),
+            myListIds = emptySet(),
+            continueWatching = emptyList()
+        )
+        assertEquals(99, lovedScore)
+
+        val kidsCatalog = com.example.util.NetflixRecommendationEngine.filterForProfile(catalog, isKidsMode = true)
+        assertTrue(kidsCatalog.size < catalog.size)
+
+        val progressEntry = com.example.data.local.ContinueWatchingEntry(
+            id = "test",
+            title = "Test",
+            subtitle = "2026",
+            targetUrl = "https://example.com/v.mp4",
+            posterUrl = null,
+            isPlayableInApp = true,
+            lastWatchedAtMs = 1L,
+            positionMs = 50_000L,
+            durationMs = 100_000L
+        )
+        assertEquals(0.5f, progressEntry.progressFraction, 0.01f)
+    }
+
+    @Test
+    fun `picture enhance presets and direct stream extraction behave accurately`() {
+        val original = com.example.ui.player.PictureEnhanceSettings(
+            presetName = com.example.ui.player.PictureEnhancePreset.ORIGINAL.label,
+            sharpness = com.example.ui.player.PictureEnhancePreset.ORIGINAL.sharpness,
+            contrast = com.example.ui.player.PictureEnhancePreset.ORIGINAL.contrast,
+            vibrance = com.example.ui.player.PictureEnhancePreset.ORIGINAL.vibrance,
+            shadowLift = com.example.ui.player.PictureEnhancePreset.ORIGINAL.shadowLift,
+            warmth = com.example.ui.player.PictureEnhancePreset.ORIGINAL.warmth
+        )
+        assertFalse(original.isEnhanced)
+
+        val defaultAiHdr = com.example.ui.player.PictureEnhanceSettings()
+        assertTrue(defaultAiHdr.isEnhanced)
+        assertTrue(defaultAiHdr.sharpness > 0.5f)
+        assertEquals("AI Vivid HD", defaultAiHdr.presetName)
+
+        assertTrue(OnlineMovieSearchService.isDirectVideoUrl("https://pub-12345.r2.dev/movie/stream_720p"))
+        assertTrue(OnlineMovieSearchService.isDirectVideoUrl("https://video-downloads.googleusercontent.com/AG6m1234"))
+        assertTrue(OnlineMovieSearchService.isDirectVideoUrl("https://cdn.example.com/film.mp4?token=abc"))
+        assertTrue(OnlineMovieSearchService.isDirectVideoUrl("https://cdn.example.com/master.m3u8"))
+        assertFalse(OnlineMovieSearchService.isDirectVideoUrl("https://transfer.it/t/abc123.html"))
+
+        val sampleHtml = """
+            <html><body>
+            <video controls>
+                <source src="https://cdn.example.com/movies/dhoom_1080p.mp4" type="video/mp4">
+            </video>
+            <script>var stream = "https://pub-999.r2.dev/hd/movie_file";</script>
+            </body></html>
+        """.trimIndent()
+        val extracted = OnlineMovieSearchService.extractPlayableStreamUrlsFromHtml(sampleHtml, "https://example.com/watch")
+        assertTrue(extracted.any { it.contains("dhoom_1080p.mp4") })
+        assertTrue(extracted.any { it.contains("r2.dev/hd/movie_file") })
+    }
+
+    @Test
+    fun `data saver helper chooses low bitrate variant, hindi priority, and estimates hourly net usage`() {
+        val variants = listOf(
+            com.example.model.StreamQualityVariant(
+                label = "1080p HD (English)",
+                streamUrl = "https://example.com/1080_en.mp4",
+                heightPx = 1080,
+                sizeLabel = "1.8 GB",
+                languageLabel = "English"
+            ),
+            com.example.model.StreamQualityVariant(
+                label = "360p Data Saver",
+                streamUrl = "https://example.com/360_en.mp4",
+                heightPx = 360,
+                sizeLabel = "210 MB",
+                languageLabel = "English"
+            ),
+            com.example.model.StreamQualityVariant(
+                label = "480p Hindi Dub",
+                streamUrl = "https://example.com/480_hi.mp4",
+                heightPx = 480,
+                sizeLabel = "390 MB",
+                languageLabel = "Hindi"
+            )
+        )
+
+        // Prefers Hindi + low-data 480p over heavy 1080p English
+        val saverIdx = com.example.util.NetworkDataSaverHelper.selectOptimalVariantIndex(
+            variants = variants,
+            preferDataSaver = true,
+            preferHindi = true
+        )
+        assertEquals(2, saverIdx)
+
+        // Without Hindi variant, strictly picks 360p Data Saver
+        val noHindiSaverIdx = com.example.util.NetworkDataSaverHelper.selectOptimalVariantIndex(
+            variants = variants.take(2),
+            preferDataSaver = true,
+            preferHindi = true
+        )
+        assertEquals(1, noHindiSaverIdx)
+
+        val hourly = com.example.util.NetworkDataSaverHelper.estimateHourlyDataLabel(450_000)
+        assertTrue(hourly.contains("MB/hr"))
+
+        assertTrue(
+            com.example.util.NetworkDataSaverHelper.shouldUseLowDataCap(
+                mode = com.example.util.DataSaverMode.ALWAYS_SAVER,
+                net = com.example.util.NetworkStatusInfo(true, false, 50_000, false, "Wi-Fi Fast")
+            )
+        )
+        assertFalse(
+            com.example.util.NetworkDataSaverHelper.shouldUseLowDataCap(
+                mode = com.example.util.DataSaverMode.ALWAYS_HD,
+                net = com.example.util.NetworkStatusInfo(true, true, 1200, true, "Slow Mobile Data")
+            )
+        )
+    }
+
+    @Test
+    fun `hindi subtitle helper cleans markup, detects devanagari, and parses online subtitle candidates`() {
+        assertEquals(
+            "Hello my friend!",
+            com.example.util.HindiSubtitleDubEngine.cleanSubtitleMarkup("{\\an8}<i>Hello</i>   my friend!")
+        )
+        assertTrue(com.example.util.HindiSubtitleDubEngine.containsDevanagari("नमस्ते दोस्त"))
+        assertFalse(com.example.util.HindiSubtitleDubEngine.containsDevanagari("Hello world"))
+
+        assertEquals(
+            "Dhoom 3",
+            com.example.data.network.OnlineSubtitleSearchService.cleanSubtitleSearchTitle("Dhoom 3 (2013) 720p Hindi Dubbed")
+        )
+
+        val sampleYifyHtml = """
+            <table>
+              <tr><td>English</td><td><a href="/subtitles/dhoom-3-english-123">Download</a></td></tr>
+              <tr><td>Hindi</td><td><a href="/subtitles/dhoom-3-hindi-456">Download</a></td></tr>
+            </table>
+        """.trimIndent()
+        val parsed = com.example.data.network.OnlineSubtitleSearchService.parseYifySubtitleCandidates(sampleYifyHtml)
+        assertEquals(2, parsed.size)
+        assertEquals("hi", parsed.first().langCode)
+        assertEquals("en", parsed.last().langCode)
+    }
+
+    @Test
+    fun `unlimited 5g 4k mode picks 2160p uhd variant, uncapped estimate, and recognizes 5g fast net`() {
+        val variants = listOf(
+            com.example.model.StreamQualityVariant(
+                label = "720p HD",
+                streamUrl = "https://example.com/720.mp4",
+                heightPx = 720,
+                sizeLabel = "650 MB"
+            ),
+            com.example.model.StreamQualityVariant(
+                label = "1080p Full HD",
+                streamUrl = "https://example.com/1080.mp4",
+                heightPx = 1080,
+                sizeLabel = "1.8 GB"
+            ),
+            com.example.model.StreamQualityVariant(
+                label = "4K UHD",
+                streamUrl = "https://example.com/2160_4k.mp4",
+                heightPx = 2160,
+                sizeLabel = "4.8 GB"
+            )
+        )
+
+        val uhdIdx = com.example.util.NetworkDataSaverHelper.selectOptimalVariantIndex(
+            variants = variants,
+            preferDataSaver = false,
+            preferHindi = true,
+            preferUhd4k = true
+        )
+        assertEquals(2, uhdIdx)
+
+        val fast5gNet = com.example.util.NetworkStatusInfo(
+            isConnected = true,
+            isMeteredCellular = true,
+            estimatedDownstreamKbps = 85_000,
+            isSlowNetwork = false,
+            label = "5G Fast Net",
+            isUltraFast5gOrWifi = true
+        )
+        assertFalse(
+            com.example.util.NetworkDataSaverHelper.shouldUseLowDataCap(
+                mode = com.example.util.DataSaverMode.AUTO,
+                net = fast5gNet
+            )
+        )
+        assertFalse(
+            com.example.util.NetworkDataSaverHelper.shouldUseLowDataCap(
+                mode = com.example.util.DataSaverMode.UNLIMITED_4K,
+                net = fast5gNet
+            )
+        )
+        val uhdEstimate = com.example.util.NetworkDataSaverHelper.estimateHourlyDataLabel(
+            bitrateBps = Int.MAX_VALUE,
+            is4kMode = true
+        )
+        assertTrue(uhdEstimate.contains("4K"))
+    }
 }

@@ -12,7 +12,7 @@ import org.json.JSONObject
  */
 object LiveOtaPatchService {
 
-    private const val PREFS_NAME = "webnexus_ota_patch_prefs"
+    private const val PREFS_NAME = "naxora_movies_ota_patch_prefs"
     private const val KEY_PATCH_JSON = "applied_patch_json"
 
     fun mergeMovies(baseMovies: List<PremiumMovieEntry>, context: Context): List<PremiumMovieEntry> {

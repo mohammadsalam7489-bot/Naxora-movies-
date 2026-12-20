@@ -56,7 +56,7 @@ class MoviePosterLookupService(
     context: Context? = null
 ) {
     private val prefs: SharedPreferences? = context?.getSharedPreferences(
-        "webnexus_movie_poster_cache",
+        "naxora_movies_poster_cache",
         Context.MODE_PRIVATE
     )
 
