@@ -503,7 +503,7 @@ fun PremiumScreen(
                 if (upcoming.isNotEmpty()) {
                     item {
                         NetflixShelfSection(
-                            title = "Coming Soon",
+                            title = "Coming Soon (Dec 2026 – Jan 2027)",
                             movies = upcoming,
                             resolvedPosterUrls = resolvedPosterUrls,
                             onMovieClick = onOpenDetails

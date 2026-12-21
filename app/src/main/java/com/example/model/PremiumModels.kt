@@ -51,7 +51,9 @@ data class OnlineMovieSearchResult(
     val downloadsCount: Int = 0,
     val isExternalPosterVerified: Boolean = false,
     val qualityLabel: String = "HD",
-    val languageTag: String = ""
+    val languageTag: String = "",
+    val sourceBadge: String = "Archive HD",
+    val isHindiMatch: Boolean = false
 )
 
 data class StreamQualityVariant(

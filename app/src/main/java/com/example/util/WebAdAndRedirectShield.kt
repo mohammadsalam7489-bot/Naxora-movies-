@@ -72,7 +72,13 @@ object WebAdAndRedirectShield {
         "mega.nz",
         "gofile.io",
         "streamtape",
-        "dood"
+        "dood",
+        "dailymotion",
+        "dmcdn.net",
+        "mxplayer.in",
+        "vimeo.com",
+        "plex.tv",
+        "justwatch.com"
     )
 
     fun isAdOrMaliciousUrl(url: String): Boolean {

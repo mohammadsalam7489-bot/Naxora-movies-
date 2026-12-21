@@ -32,6 +32,8 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -75,6 +77,7 @@ import com.example.ui.theme.NetflixRed
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.VerifiedGreen
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -98,11 +101,12 @@ fun NetflixSearchScreen(
     BackHandler(onBack = onBackToHome)
 
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    var preferHindiOnly by rememberSaveable { mutableStateOf(true) }
     val coroutineScope = rememberCoroutineScope()
     var onlineSearchJob by remember { mutableStateOf<Job?>(null) }
     var onlineSearchState by remember { mutableStateOf<OnlineMovieSearchState>(OnlineMovieSearchState.Idle) }
 
-    LaunchedEffect(searchQuery) {
+    LaunchedEffect(searchQuery, preferHindiOnly) {
         val clean = searchQuery.trim()
         if (clean.length < 2) {
             onlineSearchJob?.cancel()
@@ -113,22 +117,31 @@ fun NetflixSearchScreen(
             onlineSearchJob?.cancel()
             onlineSearchState = OnlineMovieSearchState.Loading(clean)
             onlineSearchJob = coroutineScope.launch {
-                onlineSearchState = OnlineMovieSearchService.searchLegalMoviesOnline(clean)
+                onlineSearchState = OnlineMovieSearchService.searchLegalMoviesOnline(
+                    query = clean,
+                    preferHindiOnly = preferHindiOnly
+                )
             }
         }
     }
 
-    val matchedCatalog = remember(movies, searchQuery) {
+    val matchedCatalog = remember(movies, searchQuery, preferHindiOnly) {
         val q = searchQuery.trim().lowercase()
         if (q.isBlank()) {
             emptyList()
         } else {
-            movies.filter { item ->
+            val base = movies.filter { item ->
                 item.title.lowercase().contains(q) ||
                     item.category.label.lowercase().contains(q) ||
                     item.genre.lowercase().contains(q) ||
                     item.releaseYear.lowercase().contains(q) ||
                     item.languages.any { it.lowercase().contains(q) }
+            }
+            if (preferHindiOnly) {
+                val hindiHits = base.filter { item -> item.languages.any { it.contains("hindi", ignoreCase = true) } }
+                if (hindiHits.isNotEmpty()) hindiHits else base
+            } else {
+                base
             }
         }
     }
@@ -205,7 +218,10 @@ fun NetflixSearchScreen(
                                                 onlineSearchJob?.cancel()
                                                 onlineSearchState = OnlineMovieSearchState.Loading(clean)
                                                 onlineSearchJob = coroutineScope.launch {
-                                                    onlineSearchState = OnlineMovieSearchService.searchLegalMoviesOnline(clean)
+                                                    onlineSearchState = OnlineMovieSearchService.searchLegalMoviesOnline(
+                                                        query = clean,
+                                                        preferHindiOnly = preferHindiOnly
+                                                    )
                                                 }
                                             }
                                         }
@@ -229,6 +245,37 @@ fun NetflixSearchScreen(
                                 }
                             }
                         }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = preferHindiOnly,
+                            onClick = { preferHindiOnly = true },
+                            label = { Text("Hindi Only", fontWeight = FontWeight.Bold) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = VerifiedGreen,
+                                selectedLabelColor = Color.Black,
+                                containerColor = CinemaCardSurface,
+                                labelColor = TextSecondary
+                            ),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("search_filter_hindi_only")
+                        )
+                        FilterChip(
+                            selected = !preferHindiOnly,
+                            onClick = { preferHindiOnly = false },
+                            label = { Text("All Languages", fontWeight = FontWeight.Bold) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = Color.White,
+                                selectedLabelColor = Color.Black,
+                                containerColor = CinemaCardSurface,
+                                labelColor = TextSecondary
+                            ),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("search_filter_all_languages")
+                        )
                     }
 
                     if (searchQuery.isBlank() && recentSearches.isNotEmpty()) {

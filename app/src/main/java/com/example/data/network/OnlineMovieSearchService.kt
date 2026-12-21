@@ -160,10 +160,34 @@ object OnlineMovieSearchService {
         return "https://archive.org/search?query=$encoded&and%5B%5D=mediatype%3A%22movies%22"
     }
 
+    fun buildArchiveHindiSearchUrl(query: String): String {
+        val clean = cleanMovieQuery(query).ifBlank { "hindi movie" }
+        val encoded = URLEncoder.encode("$clean hindi", "UTF-8")
+        return "https://archive.org/search?query=$encoded&and%5B%5D=mediatype%3A%22movies%22"
+    }
+
     fun buildYoutubeOfficialFreeMovieUrl(query: String): String {
         val clean = cleanMovieQuery(query).ifBlank { "classic hindi" }
-        val encoded = URLEncoder.encode("$clean full movie official", "UTF-8")
+        val encoded = URLEncoder.encode("$clean full movie hindi official", "UTF-8")
         return "https://www.youtube.com/results?search_query=$encoded"
+    }
+
+    fun buildDailymotionHindiSearchUrl(query: String): String {
+        val clean = cleanMovieQuery(query).ifBlank { "hindi full movie" }
+        val encoded = URLEncoder.encode("$clean hindi full movie", "UTF-8")
+        return "https://www.dailymotion.com/search/$encoded/videos"
+    }
+
+    fun buildMxPlayerSearchUrl(query: String): String {
+        val clean = cleanMovieQuery(query).ifBlank { "hindi movie" }
+        val encoded = URLEncoder.encode(clean, "UTF-8")
+        return "https://www.mxplayer.in/search?q=$encoded"
+    }
+
+    fun buildJustWatchIndiaUrl(query: String): String {
+        val clean = cleanMovieQuery(query).ifBlank { "hindi movies" }
+        val encoded = URLEncoder.encode(clean, "UTF-8")
+        return "https://www.justwatch.com/in/search?q=$encoded"
     }
 
     fun buildPlexFreeSearchUrl(query: String): String {
@@ -172,75 +196,121 @@ object OnlineMovieSearchService {
         return "https://watch.plex.tv/search?q=$encoded"
     }
 
-    suspend fun searchLegalMoviesOnline(query: String): OnlineMovieSearchState = withContext(Dispatchers.IO) {
+    internal data class ParsedQueryAndYear(val titleTerm: String, val yearHint: String?)
+
+    internal fun splitQueryAndYear(raw: String): ParsedQueryAndYear {
+        val clean = raw.replace(Regex("[^\\p{L}\\p{N}\\s]"), " ").replace(Regex("\\s+"), " ").trim()
+        val yearMatch = Regex("""\b(19\d{2}|20\d{2})\b""").find(clean)
+        val yearHint = yearMatch?.value
+        val titleOnly = if (yearHint != null) {
+            clean.replace(Regex("""\b${Regex.escape(yearHint)}\b"""), " ")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+        } else {
+            clean
+        }
+        return ParsedQueryAndYear(
+            titleTerm = titleOnly.ifBlank { clean },
+            yearHint = yearHint
+        )
+    }
+
+    suspend fun searchLegalMoviesOnline(
+        query: String,
+        preferHindiOnly: Boolean = true
+    ): OnlineMovieSearchState = withContext(Dispatchers.IO) {
         val cleaned = cleanMovieQuery(query)
         if (cleaned.length < 2) {
             return@withContext OnlineMovieSearchState.Idle
         }
 
         try {
-            val safeTerm = cleaned.replace(Regex("[^\\p{L}\\p{N}\\s]"), " ").trim()
-            if (safeTerm.length < 2) {
+            val parsed = splitQueryAndYear(cleaned)
+            val safeTitle = parsed.titleTerm
+            if (safeTitle.length < 2) {
                 return@withContext OnlineMovieSearchState.Empty(
                     query = query.trim(),
-                    message = "Please enter a clearer movie name (e.g., Charade, Mayabazar, Awaara, Sherlock Holmes)."
+                    message = "Please enter a clearer movie name (e.g., Madly 2016, Awaara, Drishyam)."
                 )
             }
 
-            val lucene = "(title:($safeTerm) OR creator:($safeTerm) OR subject:($safeTerm) OR description:($safeTerm)) AND mediatype:(movies)"
-            val encodedLucene = URLEncoder.encode(lucene, "UTF-8")
-            val searchUrl = "https://archive.org/advancedsearch.php?q=$encodedLucene" +
+            val stripHindiSuffix = safeTitle
+                .replace(Regex("""\b(hindi|dubbed|full|movie|film|hd|in|ki|movies)\b""", RegexOption.IGNORE_CASE), " ")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+                .ifBlank { safeTitle }
+
+            val yearClause = parsed.yearHint?.let { " OR year:($it)" }.orEmpty()
+            val hindiLucene = "((title:($stripHindiSuffix) OR subject:($stripHindiSuffix) OR description:($stripHindiSuffix))$yearClause) AND (hindi OR dubbed OR bollywood OR language:(hin)) AND mediatype:(movies)"
+            val generalLucene = "(title:($stripHindiSuffix) OR creator:($stripHindiSuffix) OR subject:($stripHindiSuffix) OR description:($stripHindiSuffix)) AND mediatype:(movies)"
+
+            val archiveHindiUrl = "https://archive.org/advancedsearch.php?q=${URLEncoder.encode(hindiLucene, "UTF-8")}" +
                 "&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=creator&fl%5B%5D=year" +
                 "&fl%5B%5D=description&fl%5B%5D=downloads&sort%5B%5D=downloads+desc" +
                 "&rows=10&output=json"
+            val archiveGeneralUrl = "https://archive.org/advancedsearch.php?q=${URLEncoder.encode(generalLucene, "UTF-8")}" +
+                "&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=creator&fl%5B%5D=year" +
+                "&fl%5B%5D=description&fl%5B%5D=downloads&sort%5B%5D=downloads+desc" +
+                "&rows=12&output=json"
 
-            val rawDocs = fetchArchiveMovieDocs(searchUrl)
-            // Filter out unsafe metadata or irrelevant title matches
-            val docs = rawDocs.filter { doc ->
-                SafeCinemaFilter.isFamilySafeMetadata(
-                    title = doc.title,
-                    description = doc.description,
-                    subjects = doc.creator,
-                    identifier = doc.identifier
-                ) && SafeCinemaFilter.isRelevantTitleMatch(cleaned, doc.title)
+            // Fetch Archive Hindi, Archive General, and Dailymotion Public API in parallel!
+            val (archiveHindiDocs, archiveGeneralDocs, dailymotionResults) = coroutineScope {
+                val hindiDef = async {
+                    runCatching { fetchArchiveMovieDocs(archiveHindiUrl) }.getOrDefault(emptyList())
+                }
+                val generalDef = async {
+                    runCatching { fetchArchiveMovieDocs(archiveGeneralUrl) }.getOrDefault(emptyList())
+                }
+                val dmDef = async {
+                    runCatching {
+                        fetchDailymotionFullMovies(
+                            titleTerm = stripHindiSuffix,
+                            yearHint = parsed.yearHint,
+                            preferHindi = preferHindiOnly
+                        )
+                    }.getOrDefault(emptyList())
+                }
+                Triple(hindiDef.await(), generalDef.await(), dmDef.await())
             }
 
-            if (docs.isEmpty()) {
-                return@withContext OnlineMovieSearchState.Empty(
-                    query = query.trim(),
-                    message = "Internet Archive par \"$cleaned\" ke verified full-length aur family-safe results nahi mile. Neeche YouTube Official Free ya Archive web search try karein."
-                )
-            }
+            // Merge & deduplicate Archive docs (Hindi hits first, exact year match boosted)
+            val mergedDocs = (archiveHindiDocs + archiveGeneralDocs)
+                .distinctBy { it.identifier }
+                .filter { doc ->
+                    SafeCinemaFilter.isFamilySafeMetadata(
+                        title = doc.title,
+                        description = doc.description,
+                        subjects = doc.creator,
+                        identifier = doc.identifier
+                    ) && SafeCinemaFilter.isRelevantTitleMatch(stripHindiSuffix, doc.title)
+                }
+                .sortedByDescending { doc ->
+                    val yearBonus = if (parsed.yearHint != null && doc.year.contains(parsed.yearHint)) 200_000 else 0
+                    val hindiBonus = if (isHindiMetadata("${doc.title} ${doc.description} ${doc.identifier}")) 500_000 else 0
+                    hindiBonus + yearBonus + doc.downloads.coerceAtMost(100_000)
+                }
 
-            val enriched = coroutineScope {
-                docs.take(10).map { doc ->
+            val archiveEnriched = coroutineScope {
+                mergedDocs.take(10).map { doc ->
                     async {
-                        val filePick = fetchBestVideoFileForDoc(doc.identifier)
-                        if (filePick == null) return@async null
-
-                        // Ensure it's a real full-length movie using actual duration & size
+                        val filePick = fetchBestVideoFileForDoc(doc.identifier) ?: return@async null
                         val isFull = SafeCinemaFilter.isFullLengthMovie(
                             durationSec = filePick.rawDurationSec,
                             sizeBytes = filePick.rawSizeBytes,
                             fileNameOrTitle = "${doc.title} ${filePick.formatLabel}"
                         )
                         if (!isFull) return@async null
-
-                        // Filter out ultra-poor < 300p micro derivatives if tiny size
                         if (filePick.heightPx in 1..280 && filePick.rawSizeBytes in 1L..95_000_000L) {
                             return@async null
                         }
 
-                        // Resolve crisp external movie poster from internet (IMDb / Wikipedia / iTunes / DDG)
-                        val resolvedPoster = try {
+                        val resolvedPoster = runCatching {
                             posterLookup.findCleanPosterForOnlineMovie(
                                 rawTitle = doc.title,
                                 releaseYear = doc.year,
-                                searchQueryHint = cleaned
+                                searchQueryHint = stripHindiSuffix
                             )
-                        } catch (_: Exception) {
-                            null
-                        }
+                        }.getOrNull()
 
                         val isVerifiedExternal = !resolvedPoster.isNullOrBlank() &&
                             SafeCinemaFilter.isFamilySafeImageUrl(resolvedPoster)
@@ -252,8 +322,10 @@ object OnlineMovieSearchService {
                         }
 
                         val inferredLang = filePick.languageTag.ifBlank {
-                            detectExplicitLanguageTag("${doc.title} ${doc.description}") ?: ""
+                            detectExplicitLanguageTag("${doc.title} ${doc.description} ${doc.identifier}") ?: ""
                         }
+                        val hindiMatch = inferredLang.equals("Hindi", ignoreCase = true) ||
+                            isHindiMetadata("${doc.title} ${doc.description} ${doc.identifier}")
 
                         OnlineMovieSearchResult(
                             id = doc.identifier,
@@ -270,42 +342,139 @@ object OnlineMovieSearchService {
                             downloadsCount = doc.downloads,
                             isExternalPosterVerified = isVerifiedExternal,
                             qualityLabel = filePick.qualityLabel,
-                            languageTag = inferredLang
+                            languageTag = if (hindiMatch && inferredLang.isBlank()) "Hindi" else inferredLang,
+                            sourceBadge = if (hindiMatch) "Archive Hindi" else "Archive HD",
+                            isHindiMatch = hindiMatch
                         )
                     }
                 }.awaitAll().filterNotNull()
             }
 
-            if (enriched.isEmpty()) {
+            val allMerged = (archiveEnriched + dailymotionResults).distinctBy { it.id }
+
+            // Apply Hindi-first ranking; if Hindi Only is ON and strict Hindi hits exist, show ONLY Hindi hits first
+            val filteredFinal = if (preferHindiOnly) {
+                val strictHindi = allMerged.filter { it.isHindiMatch }
+                if (strictHindi.isNotEmpty()) strictHindi else allMerged
+            } else {
+                allMerged
+            }
+
+            if (filteredFinal.isEmpty()) {
                 return@withContext OnlineMovieSearchState.Empty(
                     query = query.trim(),
-                    message = "No verified full-length HD movie prints matched \"$cleaned\"."
+                    message = "\"$cleaned\" ke free direct streams Archive/Dailymotion par nahi mile. Neeche YouTube Official Hindi, MX Player Free, Dailymotion Hindi ya JustWatch IN se turant dhoondein!"
                 )
             }
 
-            val sorted = enriched.sortedByDescending { item ->
+            val sorted = filteredFinal.sortedByDescending { item ->
+                val hindiBoost = if (item.isHindiMatch) 2_000_000 else 0
+                val directBoost = if (!item.directMp4DownloadUrl.isNullOrBlank()) 900_000 else 0
+                val yearBoost = if (parsed.yearHint != null && item.year.contains(parsed.yearHint)) 350_000 else 0
                 val hdScore = when {
                     item.qualityLabel.contains("4K", ignoreCase = true) ||
                         item.qualityLabel.contains("2160", ignoreCase = true) ||
-                        item.qualityLabel.contains("UHD", ignoreCase = true) -> 650_000
-                    item.qualityLabel.contains("1080", ignoreCase = true) -> 400_000
-                    item.qualityLabel.contains("720", ignoreCase = true) -> 280_000
-                    item.qualityLabel.contains("480", ignoreCase = true) -> 120_000
+                        item.qualityLabel.contains("UHD", ignoreCase = true) -> 500_000
+                    item.qualityLabel.contains("1080", ignoreCase = true) -> 320_000
+                    item.qualityLabel.contains("720", ignoreCase = true) -> 220_000
+                    item.qualityLabel.contains("480", ignoreCase = true) -> 100_000
                     item.qualityLabel.contains("512kb", ignoreCase = true) ||
-                        item.qualityLabel.contains("Saver", ignoreCase = true) -> -150_000
-                    else -> 80_000
+                        item.qualityLabel.contains("Saver", ignoreCase = true) -> -120_000
+                    else -> 60_000
                 }
-                (if (!item.directMp4DownloadUrl.isNullOrBlank()) 1_000_000 else 0) +
-                    hdScore +
-                    item.downloadsCount.coerceAtMost(500_000)
+                hindiBoost + directBoost + yearBoost + hdScore + item.downloadsCount.coerceAtMost(300_000)
             }
 
             OnlineMovieSearchState.Results(query = query.trim(), items = sorted)
         } catch (_: Exception) {
             OnlineMovieSearchState.Empty(
                 query = query.trim(),
-                message = "Online search couldn't connect right now. Check internet or try free portals below."
+                message = "Online search couldn't connect right now. Check internet or try Hindi sources below."
             )
+        }
+    }
+
+    private fun isHindiMetadata(raw: String): Boolean {
+        val lower = raw.lowercase()
+        return Regex("""\b(hindi|hin|dubbed|bollywood|dual audio|urdu)\b""").containsMatchIn(lower)
+    }
+
+    private fun fetchDailymotionFullMovies(
+        titleTerm: String,
+        yearHint: String?,
+        preferHindi: Boolean
+    ): List<OnlineMovieSearchResult> {
+        val dmQuery = buildString {
+            append(titleTerm)
+            if (yearHint != null) append(" $yearHint")
+            if (preferHindi) append(" hindi full movie") else append(" full movie")
+        }
+        val url = "https://api.dailymotion.com/videos" +
+            "?search=${URLEncoder.encode(dmQuery, "UTF-8")}" +
+            "&filters=long" +
+            "&fields=id,title,thumbnail_url,url,duration,owner.screenname,language" +
+            "&limit=8"
+        val req = Request.Builder()
+            .url(url)
+            .header("User-Agent", "NaxoraMovies/1.0")
+            .get()
+            .build()
+        return client.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) return emptyList()
+            parseDailymotionMoviesJson(resp.body?.string().orEmpty(), titleTerm, yearHint)
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    internal fun parseDailymotionMoviesJson(
+        rawJson: String,
+        titleTerm: String,
+        yearHint: String? = null
+    ): List<OnlineMovieSearchResult> {
+        return try {
+            val root = SimpleJson.parse(rawJson) as? Map<String, Any?> ?: return emptyList()
+            val list = root["list"] as? List<Any?> ?: return emptyList()
+            list.mapNotNull { entry ->
+                val obj = entry as? Map<String, Any?> ?: return@mapNotNull null
+                val id = (obj["id"] as? String)?.trim().orEmpty()
+                val title = (obj["title"] as? String)?.trim().orEmpty()
+                val pageUrl = (obj["url"] as? String)?.trim().orEmpty()
+                    .ifBlank { if (id.isNotBlank()) "https://www.dailymotion.com/video/$id" else "" }
+                val thumb = (obj["thumbnail_url"] as? String)?.trim().orEmpty()
+                val durationSec = (obj["duration"] as? Number)?.toLong() ?: 0L
+                val owner = (obj["owner.screenname"] as? String)?.trim().orEmpty().ifBlank { "Dailymotion" }
+                val apiLang = (obj["language"] as? String)?.trim().orEmpty().lowercase()
+
+                if (id.isBlank() || title.isBlank() || !pageUrl.startsWith("https://")) return@mapNotNull null
+                if (durationSec in 1L..1499L) return@mapNotNull null // Must be >= 25 min full feature
+                if (!SafeCinemaFilter.isFamilySafeMetadata(title = title, creator = owner)) return@mapNotNull null
+                if (!SafeCinemaFilter.isRelevantTitleMatch(titleTerm, title)) return@mapNotNull null
+
+                val hindi = apiLang == "hi" || isHindiMetadata(title)
+                val extractedYear = Regex("""\b(19\d{2}|20\d{2})\b""").find(title)?.value ?: yearHint.orEmpty()
+
+                OnlineMovieSearchResult(
+                    id = "dm_$id",
+                    title = title,
+                    year = extractedYear,
+                    creatorOrDirector = owner,
+                    description = "Watch free online via Dailymotion inside Naxora Ad-Shielded Player.",
+                    posterUrl = thumb,
+                    archiveDetailsUrl = pageUrl,
+                    directMp4DownloadUrl = null,
+                    fileSizeLabel = null,
+                    durationLabel = formatRuntime(durationSec),
+                    formatLabel = "WEB HD",
+                    downloadsCount = 10_000,
+                    isExternalPosterVerified = thumb.startsWith("https://"),
+                    qualityLabel = "HD Stream",
+                    languageTag = if (hindi) "Hindi" else apiLang.uppercase().take(3),
+                    sourceBadge = if (hindi) "Dailymotion Hindi" else "Dailymotion",
+                    isHindiMatch = hindi
+                )
+            }
+        } catch (_: Exception) {
+            emptyList()
         }
     }
 

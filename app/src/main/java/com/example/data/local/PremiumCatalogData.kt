@@ -37,16 +37,16 @@ object PremiumCatalogData {
             releaseYear = "2026",
             releaseBadge = "NOW AVAILABLE • 2026",
             genre = "Superhero • Multiverse Action",
-            languages = listOf("English", "Hindi Dubbed"),
-            durationOrSeasons = "Full Movie • 4K / HD",
-            qualityOptions = listOf("1080p Full HD", "720p HD", "Transfer.it High Speed"),
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Full Movie • 1080p HDCAM",
+            qualityOptions = listOf("1080p HDCAM", "Hindi Dubbed", "Direct Server Link"),
             posterResId = R.drawable.cinema_action_bg_1796833255250,
             features = listOf(
                 "Marvel Studios Multiverse Event Film (2026)",
-                "Direct Transfer.it Cloud Fast Download",
-                "1080p / 720p Full HD Instant Watch & Download"
+                "Direct 52Filmyzilla 1080p HDCAM Server Link",
+                "Hindi Dubbed Instant Watch & Download"
             ),
-            directRedirectUrl = "https://transfer.it/t/advBjK4HTTZD",
+            directRedirectUrl = "https://www.52filmyzilla.com/server/40942/Avengers-Doomsday-(2026)-Hindi-Dubbed-Movie-1080p-HDCAM.mkv.html",
             isNewRelease = true,
             isTrending = true,
             isUpcoming = false,
@@ -59,16 +59,16 @@ object PremiumCatalogData {
             releaseYear = "2026",
             releaseBadge = "NOW AVAILABLE • 2026",
             genre = "Sci-Fi • Epic Adventure",
-            languages = listOf("Hindi", "English"),
-            durationOrSeasons = "Full Movie • HDTC",
-            qualityOptions = listOf("1080p HDTC", "720p HD", "Transfer.it High Speed"),
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Full Movie • 1080p HDTS",
+            qualityOptions = listOf("1080p HDTS", "Hindi Dubbed", "Direct Server Link"),
             posterResId = R.drawable.cinema_epic_bg_1796833255423,
             features = listOf(
                 "Sci-Fi Saga Conclusion by Denis Villeneuve (2026)",
-                "Dual Audio Hindi + English Direct Transfer.it Cloud Link",
+                "Hindi Dubbed Direct 52Filmyzilla 1080p HDTS Server Link",
                 "Instant Fast Download & Playback"
             ),
-            directRedirectUrl = "https://transfer.it/t/gaZ4rX5VGZJA",
+            directRedirectUrl = "https://www.52filmyzilla.com/server/40988/Dune-Part-Three-(2026)-Hindi-Dubbed-Movie-1080p-HDTS.mkv.html",
             isNewRelease = true,
             isTrending = true,
             isUpcoming = false,
@@ -1746,6 +1746,48 @@ object PremiumCatalogData {
     // === UPCOMING DECEMBER 2026 RELEASES (DOWNLOAD LOCKED UNTIL THEATRE/OTT RELEASE) ===
     val upcomingDecemberReleases: List<PremiumMovieEntry> = listOf(
         PremiumMovieEntry(
+            id = "upcoming_angry_birds_3_2026",
+            title = "The Angry Birds Movie 3",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "UPCOMING • DEC 23",
+            genre = "Animation • Family Comedy",
+            languages = listOf("English", "Hindi Dubbed"),
+            durationOrSeasons = "Releasing Dec 23, 2026",
+            qualityOptions = listOf("Theatrical Soon", "HD Pending"),
+            posterResId = R.drawable.cinema_comedy_bg_1796833255398,
+            features = listOf(
+                "Release Date: December 23, 2026 (Paramount)",
+                "Animated Holiday Adventure with Red, Chuck & Bomb",
+                "Download locked until official release"
+            ),
+            directRedirectUrl = "",
+            isNewRelease = false,
+            isUpcoming = true,
+            upcomingReleaseDate = "Dec 23, 2026"
+        ),
+        PremiumMovieEntry(
+            id = "upcoming_anna_from_mexico_2026",
+            title = "Anna from Mexico",
+            category = PremiumMediaCategory.SOUTH,
+            releaseYear = "2026",
+            releaseBadge = "UPCOMING • DEC 23",
+            genre = "Action • Mass Drama",
+            languages = listOf("Kannada", "Hindi Dubbed"),
+            durationOrSeasons = "Releasing Dec 23, 2026",
+            qualityOptions = listOf("Theatrical Soon", "HD Pending"),
+            posterResId = R.drawable.img_south_scene_movie,
+            features = listOf(
+                "Release Date: December 23, 2026 (Sandalwood)",
+                "Starring Daali Dhananjaya & Reeshma Nanaiah",
+                "Download locked until official release"
+            ),
+            directRedirectUrl = "",
+            isNewRelease = false,
+            isUpcoming = true,
+            upcomingReleaseDate = "Dec 23, 2026"
+        ),
+        PremiumMovieEntry(
             id = "upcoming_king_2026",
             title = "King",
             category = PremiumMediaCategory.BOLLYWOOD,
@@ -1800,7 +1842,28 @@ object PremiumCatalogData {
             posterResId = R.drawable.cinema_comedy_bg_1796833255398,
             features = listOf(
                 "Release Date: December 24, 2026 (Christmas Release)",
-                "South Indian Warm Family Drama",
+                "Starring Mohanlal & Meera Jasmine",
+                "Download locked until official release"
+            ),
+            directRedirectUrl = "",
+            isNewRelease = false,
+            isUpcoming = true,
+            upcomingReleaseDate = "Dec 24, 2026"
+        ),
+        PremiumMovieEntry(
+            id = "upcoming_genie_2026",
+            title = "Genie",
+            category = PremiumMediaCategory.SOUTH,
+            releaseYear = "2026",
+            releaseBadge = "UPCOMING • DEC 24",
+            genre = "Fantasy • Action Drama",
+            languages = listOf("Tamil", "Hindi Dubbed"),
+            durationOrSeasons = "Releasing Dec 24, 2026",
+            qualityOptions = listOf("Theatrical Soon", "HD Pending"),
+            posterResId = R.drawable.cinema_epic_bg_1796833255423,
+            features = listOf(
+                "Release Date: December 24, 2026 (Kollywood)",
+                "Starring Jayam Ravi & Krithi Shetty",
                 "Download locked until official release"
             ),
             directRedirectUrl = "",
@@ -1828,6 +1891,640 @@ object PremiumCatalogData {
             isNewRelease = false,
             isUpcoming = true,
             upcomingReleaseDate = "Dec 25, 2026"
+        ),
+        PremiumMovieEntry(
+            id = "upcoming_haiwaan_2026",
+            title = "Haiwaan",
+            category = PremiumMediaCategory.BOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "UPCOMING • DEC 25",
+            genre = "Suspense • Crime Thriller",
+            languages = listOf("Hindi"),
+            durationOrSeasons = "Releasing Dec 25, 2026",
+            qualityOptions = listOf("Theatrical Soon", "HD Pending"),
+            posterResId = R.drawable.cinema_mystery_bg_1796833253652,
+            features = listOf(
+                "Release Date: December 25, 2026 (Christmas Release)",
+                "Starring Akshay Kumar, Saif Ali Khan & Boman Irani",
+                "Download locked until official release"
+            ),
+            directRedirectUrl = "",
+            isNewRelease = false,
+            isUpcoming = true,
+            upcomingReleaseDate = "Dec 25, 2026"
+        ),
+        PremiumMovieEntry(
+            id = "upcoming_dada_2026",
+            title = "Dada",
+            category = PremiumMediaCategory.SOUTH,
+            releaseYear = "2026",
+            releaseBadge = "UPCOMING • DEC 25",
+            genre = "Mass Action • Entertainer",
+            languages = listOf("Telugu", "Hindi Dubbed"),
+            durationOrSeasons = "Releasing Dec 25, 2026",
+            qualityOptions = listOf("Theatrical Soon", "HD Pending"),
+            posterResId = R.drawable.img_south_scene_movie,
+            features = listOf(
+                "Release Date: December 25, 2026 (Tollywood)",
+                "Starring Nandamuri Balakrishna • Dir. Gopichand Malineni",
+                "Download locked until official release"
+            ),
+            directRedirectUrl = "",
+            isNewRelease = false,
+            isUpcoming = true,
+            upcomingReleaseDate = "Dec 25, 2026"
+        ),
+        PremiumMovieEntry(
+            id = "upcoming_werwulf_2026",
+            title = "Werwulf",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "UPCOMING • DEC 25",
+            genre = "Dark Horror • Thriller",
+            languages = listOf("English", "Hindi Dubbed"),
+            durationOrSeasons = "Releasing Dec 25, 2026",
+            qualityOptions = listOf("Theatrical Soon", "HD Pending"),
+            posterResId = R.drawable.cinema_mystery_bg_1796833253652,
+            features = listOf(
+                "Release Date: December 25, 2026 (Focus Features)",
+                "Gothic Werewolf Horror-Thriller",
+                "Download locked until official release"
+            ),
+            directRedirectUrl = "",
+            isNewRelease = false,
+            isUpcoming = true,
+            upcomingReleaseDate = "Dec 25, 2026"
+        ),
+        PremiumMovieEntry(
+            id = "upcoming_mr_irrelevant_2026",
+            title = "Mr. Irrelevant",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "UPCOMING • DEC 25",
+            genre = "Sports • Drama",
+            languages = listOf("English", "Hindi Dubbed"),
+            durationOrSeasons = "Releasing Dec 25, 2026",
+            qualityOptions = listOf("Theatrical Soon", "HD Pending"),
+            posterResId = R.drawable.cinema_action_bg_1796833255250,
+            features = listOf(
+                "Release Date: December 25, 2026 (Paramount)",
+                "Inspiring Underdog Sports Feature",
+                "Download locked until official release"
+            ),
+            directRedirectUrl = "",
+            isNewRelease = false,
+            isUpcoming = true,
+            upcomingReleaseDate = "Dec 25, 2026"
+        ),
+        PremiumMovieEntry(
+            id = "upcoming_adhure_hum_adhure_tum_2026",
+            title = "Adhure Hum Adhure Tum",
+            category = PremiumMediaCategory.BOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "UPCOMING • DEC 25",
+            genre = "Romantic Comedy • Drama",
+            languages = listOf("Hindi"),
+            durationOrSeasons = "Releasing Dec 25, 2026",
+            qualityOptions = listOf("Theatrical Soon", "HD Pending"),
+            posterResId = R.drawable.cinema_comedy_bg_1796833255398,
+            features = listOf(
+                "Release Date: Late December 2026",
+                "Starring Imran Khan & Bhumi Pednekar",
+                "Download locked until official release"
+            ),
+            directRedirectUrl = "",
+            isNewRelease = false,
+            isUpcoming = true,
+            upcomingReleaseDate = "Dec 25, 2026"
+        )
+    )
+
+    // === UPCOMING JANUARY 2027 RELEASES (SANKRANTI / PONGAL, BOLLYWOOD & HOLLYWOOD) ===
+    val upcomingJanuaryReleases: List<PremiumMovieEntry> = listOf(
+        PremiumMovieEntry(
+            id = "upcoming_mysaa_2027",
+            title = "Mysaa",
+            category = PremiumMediaCategory.SOUTH,
+            releaseYear = "2027",
+            releaseBadge = "UPCOMING • JAN 01",
+            genre = "Action • Thriller",
+            languages = listOf("Telugu", "Hindi Dubbed", "Tamil", "Kannada"),
+            durationOrSeasons = "Releasing Jan 1, 2027",
+            qualityOptions = listOf("Theatrical Soon", "HD Pending"),
+            posterResId = R.drawable.img_south_scene_movie,
+            features = listOf(
+                "Release Date: January 1, 2027 (Pan-India New Year)",
+                "Starring Rashmika Mandanna & Guru Somasundaram",
+                "Download locked until official release"
+            ),
+            directRedirectUrl = "",
+            isNewRelease = false,
+            isUpcoming = true,
+            upcomingReleaseDate = "Jan 1, 2027"
+        ),
+        PremiumMovieEntry(
+            id = "upcoming_pendulum_2027",
+            title = "Pendulum",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2027",
+            releaseBadge = "UPCOMING • JAN 01",
+            genre = "Horror • Thriller",
+            languages = listOf("English", "Hindi Dubbed"),
+            durationOrSeasons = "Releasing Jan 1, 2027",
+            qualityOptions = listOf("Theatrical Soon", "HD Pending"),
+            posterResId = R.drawable.cinema_mystery_bg_1796833253652,
+            features = listOf(
+                "Release Date: January 1, 2027",
+                "Starring Joseph Gordon-Levitt & Phoebe Dynevor",
+                "Download locked until official release"
+            ),
+            directRedirectUrl = "",
+            isNewRelease = false,
+            isUpcoming = true,
+            upcomingReleaseDate = "Jan 1, 2027"
+        ),
+        PremiumMovieEntry(
+            id = "upcoming_you_deserve_each_other_2027",
+            title = "You Deserve Each Other",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2027",
+            releaseBadge = "UPCOMING • JAN 06",
+            genre = "Romantic Comedy",
+            languages = listOf("English", "Hindi Dubbed"),
+            durationOrSeasons = "Releasing Jan 6, 2027",
+            qualityOptions = listOf("OTT Soon", "HD Pending"),
+            posterResId = R.drawable.cinema_comedy_bg_1796833255398,
+            features = listOf(
+                "Release Date: January 6, 2027 (Amazon MGM)",
+                "Starring Penn Badgley, Meghann Fahy & Justin Long",
+                "Download locked until official release"
+            ),
+            directRedirectUrl = "",
+            isNewRelease = false,
+            isUpcoming = true,
+            upcomingReleaseDate = "Jan 6, 2027"
+        ),
+        PremiumMovieEntry(
+            id = "upcoming_golmaal_5_2027",
+            title = "Golmaal 5",
+            category = PremiumMediaCategory.BOLLYWOOD,
+            releaseYear = "2027",
+            releaseBadge = "UPCOMING • JAN 08",
+            genre = "Comedy • Adventure",
+            languages = listOf("Hindi"),
+            durationOrSeasons = "Releasing Jan 8, 2027",
+            qualityOptions = listOf("Theatrical Soon", "HD Pending"),
+            posterResId = R.drawable.cinema_comedy_bg_1796833255398,
+            features = listOf(
+                "Release Date: January 8, 2027 (Rohit Shetty)",
+                "Starring Ajay Devgn, Akshay Kumar & Arshad Warsi",
+                "Download locked until official release"
+            ),
+            directRedirectUrl = "",
+            isNewRelease = false,
+            isUpcoming = true,
+            upcomingReleaseDate = "Jan 8, 2027"
+        ),
+        PremiumMovieEntry(
+            id = "upcoming_mahakali_2027",
+            title = "Mahakali",
+            category = PremiumMediaCategory.BOLLYWOOD,
+            releaseYear = "2027",
+            releaseBadge = "UPCOMING • JAN 08",
+            genre = "Mythological • Action Drama",
+            languages = listOf("Hindi", "Telugu", "Tamil"),
+            durationOrSeasons = "Releasing Jan 8, 2027",
+            qualityOptions = listOf("Theatrical Soon", "HD Pending"),
+            posterResId = R.drawable.cinema_epic_bg_1796833255423,
+            features = listOf(
+                "Release Date: January 8, 2027",
+                "Starring Akshaye Khanna & Rohit Saraf",
+                "Download locked until official release"
+            ),
+            directRedirectUrl = "",
+            isNewRelease = false,
+            isUpcoming = true,
+            upcomingReleaseDate = "Jan 8, 2027"
+        ),
+        PremiumMovieEntry(
+            id = "upcoming_padayaatra_2027",
+            title = "Padayaatra",
+            category = PremiumMediaCategory.SOUTH,
+            releaseYear = "2027",
+            releaseBadge = "UPCOMING • JAN 08",
+            genre = "Drama • Social",
+            languages = listOf("Malayalam", "Hindi Dubbed"),
+            durationOrSeasons = "Releasing Jan 8, 2027",
+            qualityOptions = listOf("Theatrical Soon", "HD Pending"),
+            posterResId = R.drawable.img_south_scene_movie,
+            features = listOf(
+                "Release Date: January 8, 2027 (Mollywood)",
+                "Malayalam Theatrical Drama Release",
+                "Download locked until official release"
+            ),
+            directRedirectUrl = "",
+            isNewRelease = false,
+            isUpcoming = true,
+            upcomingReleaseDate = "Jan 8, 2027"
+        ),
+        PremiumMovieEntry(
+            id = "upcoming_artificial_2027",
+            title = "Artificial",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2027",
+            releaseBadge = "UPCOMING • JAN 08",
+            genre = "Drama • Comedy",
+            languages = listOf("English", "Hindi Dubbed"),
+            durationOrSeasons = "Releasing Jan 8, 2027",
+            qualityOptions = listOf("Theatrical Soon", "HD Pending"),
+            posterResId = R.drawable.cinema_mystery_bg_1796833253652,
+            features = listOf(
+                "Release Date: January 8, 2027 (Neon)",
+                "Directed by Luca Guadagnino",
+                "Download locked until official release"
+            ),
+            directRedirectUrl = "",
+            isNewRelease = false,
+            isUpcoming = true,
+            upcomingReleaseDate = "Jan 8, 2027"
+        ),
+        PremiumMovieEntry(
+            id = "upcoming_billy_knight_2027",
+            title = "Billy Knight",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2027",
+            releaseBadge = "UPCOMING • JAN 08",
+            genre = "Fantasy • Drama",
+            languages = listOf("English", "Hindi Dubbed"),
+            durationOrSeasons = "Releasing Jan 8, 2027",
+            qualityOptions = listOf("Theatrical Soon", "HD Pending"),
+            posterResId = R.drawable.cinema_epic_bg_1796833255423,
+            features = listOf(
+                "Release Date: January 8, 2027",
+                "Starring Al Pacino, Charlie Heaton & Diana Silvers",
+                "Download locked until official release"
+            ),
+            directRedirectUrl = "",
+            isNewRelease = false,
+            isUpcoming = true,
+            upcomingReleaseDate = "Jan 8, 2027"
+        ),
+        PremiumMovieEntry(
+            id = "upcoming_jan12_vidudala_2027",
+            title = "January 12 Vidudala",
+            category = PremiumMediaCategory.SOUTH,
+            releaseYear = "2027",
+            releaseBadge = "UPCOMING • JAN 12",
+            genre = "Action • Family Comedy",
+            languages = listOf("Telugu", "Hindi Dubbed"),
+            durationOrSeasons = "Releasing Jan 12, 2027",
+            qualityOptions = listOf("Theatrical Soon", "HD Pending"),
+            posterResId = R.drawable.cinema_comedy_bg_1796833255398,
+            features = listOf(
+                "Release Date: January 12, 2027 (Sankranti Special)",
+                "Starring Venkatesh & Kalyan Ram • Dir. Anil Ravipudi",
+                "Download locked until official release"
+            ),
+            directRedirectUrl = "",
+            isNewRelease = false,
+            isUpcoming = true,
+            upcomingReleaseDate = "Jan 12, 2027"
+        ),
+        PremiumMovieEntry(
+            id = "upcoming_kaaka_2027",
+            title = "Kaaka",
+            category = PremiumMediaCategory.SOUTH,
+            releaseYear = "2027",
+            releaseBadge = "UPCOMING • JAN 13",
+            genre = "Mass Action • Drama",
+            languages = listOf("Telugu", "Hindi Dubbed"),
+            durationOrSeasons = "Releasing Jan 13, 2027",
+            qualityOptions = listOf("Theatrical Soon", "HD Pending"),
+            posterResId = R.drawable.cinema_action_bg_1796833255250,
+            features = listOf(
+                "Release Date: January 13, 2027 (Sankranti Blockbuster)",
+                "Megastar Chiranjeevi • Dir. Bobby Kolli",
+                "Download locked until official release"
+            ),
+            directRedirectUrl = "",
+            isNewRelease = false,
+            isUpcoming = true,
+            upcomingReleaseDate = "Jan 13, 2027"
+        ),
+        PremiumMovieEntry(
+            id = "upcoming_pride_of_bharat_shivaji_2027",
+            title = "The Pride of Bharat: Chhatrapati Shivaji Maharaj",
+            category = PremiumMediaCategory.BOLLYWOOD,
+            releaseYear = "2027",
+            releaseBadge = "UPCOMING • JAN 13",
+            genre = "Historical Epic • War Drama",
+            languages = listOf("Hindi", "Kannada", "Marathi", "Telugu", "Tamil"),
+            durationOrSeasons = "Releasing Jan 13, 2027",
+            qualityOptions = listOf("Theatrical Soon", "HD Pending"),
+            posterResId = R.drawable.cinema_epic_bg_1796833255423,
+            features = listOf(
+                "Release Date: January 13, 2027 (Pan-India Epic)",
+                "Starring Rishab Shetty as Chhatrapati Shivaji Maharaj",
+                "Download locked until official release"
+            ),
+            directRedirectUrl = "",
+            isNewRelease = false,
+            isUpcoming = true,
+            upcomingReleaseDate = "Jan 13, 2027"
+        ),
+        PremiumMovieEntry(
+            id = "upcoming_george_krish_2027",
+            title = "George Krish",
+            category = PremiumMediaCategory.SOUTH,
+            releaseYear = "2027",
+            releaseBadge = "UPCOMING • JAN 14",
+            genre = "Action • Comedy Entertainer",
+            languages = listOf("Telugu", "Hindi Dubbed"),
+            durationOrSeasons = "Releasing Jan 14, 2027",
+            qualityOptions = listOf("Theatrical Soon", "HD Pending"),
+            posterResId = R.drawable.img_south_scene_movie,
+            features = listOf(
+                "Release Date: January 14, 2027 (Sankranti)",
+                "Starring Sharwanand • Dir. Sreenu Vaitla",
+                "Download locked until official release"
+            ),
+            directRedirectUrl = "",
+            isNewRelease = false,
+            isUpcoming = true,
+            upcomingReleaseDate = "Jan 14, 2027"
+        ),
+        PremiumMovieEntry(
+            id = "upcoming_family_pack_2027",
+            title = "Family Pack",
+            category = PremiumMediaCategory.SOUTH,
+            releaseYear = "2027",
+            releaseBadge = "UPCOMING • JAN 14",
+            genre = "Family • Comedy Drama",
+            languages = listOf("Telugu", "Hindi Dubbed"),
+            durationOrSeasons = "Releasing Jan 14, 2027",
+            qualityOptions = listOf("Theatrical Soon", "HD Pending"),
+            posterResId = R.drawable.cinema_comedy_bg_1796833255398,
+            features = listOf(
+                "Release Date: January 14, 2027 (Sankranti)",
+                "Starring Sree Vishnu • Dir. Ram Abbaraju",
+                "Download locked until official release"
+            ),
+            directRedirectUrl = "",
+            isNewRelease = false,
+            isUpcoming = true,
+            upcomingReleaseDate = "Jan 14, 2027"
+        ),
+        PremiumMovieEntry(
+            id = "upcoming_vettuvam_2027",
+            title = "Vettuvam",
+            category = PremiumMediaCategory.SOUTH,
+            releaseYear = "2027",
+            releaseBadge = "UPCOMING • JAN 14",
+            genre = "Action • Crime Drama",
+            languages = listOf("Tamil", "Hindi Dubbed"),
+            durationOrSeasons = "Releasing Jan 14, 2027",
+            qualityOptions = listOf("Theatrical Soon", "HD Pending"),
+            posterResId = R.drawable.cinema_action_bg_1796833255250,
+            features = listOf(
+                "Release Date: January 14, 2027 (Pongal Release)",
+                "Starring Arya & Sobhita Dhulipala • Dir. Pa. Ranjith",
+                "Download locked until official release"
+            ),
+            directRedirectUrl = "",
+            isNewRelease = false,
+            isUpcoming = true,
+            upcomingReleaseDate = "Jan 14, 2027"
+        ),
+        PremiumMovieEntry(
+            id = "upcoming_pocket_novel_2027",
+            title = "Pocket Novel",
+            category = PremiumMediaCategory.SOUTH,
+            releaseYear = "2027",
+            releaseBadge = "UPCOMING • JAN 14",
+            genre = "Neo-Noir • Thriller",
+            languages = listOf("Tamil", "Hindi Dubbed"),
+            durationOrSeasons = "Releasing Jan 14, 2027",
+            qualityOptions = listOf("Theatrical Soon", "HD Pending"),
+            posterResId = R.drawable.cinema_mystery_bg_1796833253652,
+            features = listOf(
+                "Release Date: January 14, 2027 (Pongal Release)",
+                "Starring Vijay Sethupathi, Raj B. Shetty & Malavika Mohanan",
+                "Download locked until official release"
+            ),
+            directRedirectUrl = "",
+            isNewRelease = false,
+            isUpcoming = true,
+            upcomingReleaseDate = "Jan 14, 2027"
+        ),
+        PremiumMovieEntry(
+            id = "upcoming_beekeeper_2_2027",
+            title = "The Beekeeper 2",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2027",
+            releaseBadge = "UPCOMING • JAN 15",
+            genre = "Action • Thriller",
+            languages = listOf("English", "Hindi Dubbed"),
+            durationOrSeasons = "Releasing Jan 15, 2027",
+            qualityOptions = listOf("Theatrical Soon", "HD Pending"),
+            posterResId = R.drawable.cinema_action_bg_1796833255250,
+            features = listOf(
+                "Release Date: January 15, 2027 (Amazon MGM)",
+                "Jason Statham Returns in the High-Octane Sequel",
+                "Download locked until official release"
+            ),
+            directRedirectUrl = "",
+            isNewRelease = false,
+            isUpcoming = true,
+            upcomingReleaseDate = "Jan 15, 2027"
+        ),
+        PremiumMovieEntry(
+            id = "upcoming_children_of_blood_and_bone_2027",
+            title = "Children of Blood and Bone",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2027",
+            releaseBadge = "UPCOMING • JAN 15",
+            genre = "Fantasy • Epic Adventure",
+            languages = listOf("English", "Hindi Dubbed"),
+            durationOrSeasons = "Releasing Jan 15, 2027",
+            qualityOptions = listOf("Theatrical Soon", "HD Pending"),
+            posterResId = R.drawable.cinema_epic_bg_1796833255423,
+            features = listOf(
+                "Release Date: January 15, 2027 (Paramount)",
+                "Starring Thuso Mbedu, Damson Idris & Lashana Lynch",
+                "Download locked until official release"
+            ),
+            directRedirectUrl = "",
+            isNewRelease = false,
+            isUpcoming = true,
+            upcomingReleaseDate = "Jan 15, 2027"
+        ),
+        PremiumMovieEntry(
+            id = "upcoming_dharman_2027",
+            title = "Dharman",
+            category = PremiumMediaCategory.SOUTH,
+            releaseYear = "2027",
+            releaseBadge = "UPCOMING • JAN 15",
+            genre = "Mass Action • Drama",
+            languages = listOf("Tamil", "Hindi Dubbed", "Telugu"),
+            durationOrSeasons = "Releasing Jan 15, 2027",
+            qualityOptions = listOf("Theatrical Soon", "HD Pending"),
+            posterResId = R.drawable.img_south_scene_movie,
+            features = listOf(
+                "Release Date: January 2027 (Pongal Window)",
+                "Starring Rajinikanth, Raashi Khanna & Rukmini Vasanth",
+                "Download locked until official release"
+            ),
+            directRedirectUrl = "",
+            isNewRelease = false,
+            isUpcoming = true,
+            upcomingReleaseDate = "Jan 15, 2027"
+        ),
+        PremiumMovieEntry(
+            id = "upcoming_demonte_colony_3_2027",
+            title = "Demonte Colony 3",
+            category = PremiumMediaCategory.SOUTH,
+            releaseYear = "2027",
+            releaseBadge = "UPCOMING • JAN 15",
+            genre = "Horror • Mystery Thriller",
+            languages = listOf("Tamil", "Hindi Dubbed"),
+            durationOrSeasons = "Releasing Jan 15, 2027",
+            qualityOptions = listOf("Theatrical Soon", "HD Pending"),
+            posterResId = R.drawable.cinema_mystery_bg_1796833253652,
+            features = listOf(
+                "Release Date: January 2027 (Kollywood)",
+                "Starring Arulnithi • Hit Horror Franchise Sequel",
+                "Download locked until official release"
+            ),
+            directRedirectUrl = "",
+            isNewRelease = false,
+            isUpcoming = true,
+            upcomingReleaseDate = "Jan 15, 2027"
+        ),
+        PremiumMovieEntry(
+            id = "upcoming_love_and_war_2027",
+            title = "Love & War",
+            category = PremiumMediaCategory.BOLLYWOOD,
+            releaseYear = "2027",
+            releaseBadge = "UPCOMING • JAN 21",
+            genre = "Romantic Epic • Drama",
+            languages = listOf("Hindi"),
+            durationOrSeasons = "Releasing Jan 21, 2027",
+            qualityOptions = listOf("Theatrical Soon", "HD Pending"),
+            posterResId = R.drawable.cinema_epic_bg_1796833255423,
+            features = listOf(
+                "Release Date: January 21, 2027 (Dir. Sanjay Leela Bhansali)",
+                "Starring Ranbir Kapoor, Alia Bhatt & Vicky Kaushal",
+                "Download locked until official release"
+            ),
+            directRedirectUrl = "",
+            isNewRelease = false,
+            isUpcoming = true,
+            upcomingReleaseDate = "Jan 21, 2027"
+        ),
+        PremiumMovieEntry(
+            id = "upcoming_animal_friends_2027",
+            title = "Animal Friends",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2027",
+            releaseBadge = "UPCOMING • JAN 22",
+            genre = "Comedy • Adventure",
+            languages = listOf("English", "Hindi Dubbed"),
+            durationOrSeasons = "Releasing Jan 22, 2027",
+            qualityOptions = listOf("Theatrical Soon", "HD Pending"),
+            posterResId = R.drawable.cinema_comedy_bg_1796833255398,
+            features = listOf(
+                "Release Date: January 22, 2027 (Warner Bros.)",
+                "Live-Action & Animated Road-Trip Comedy",
+                "Download locked until official release"
+            ),
+            directRedirectUrl = "",
+            isNewRelease = false,
+            isUpcoming = true,
+            upcomingReleaseDate = "Jan 22, 2027"
+        ),
+        PremiumMovieEntry(
+            id = "upcoming_lords_of_war_2027",
+            title = "Lords of War",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2027",
+            releaseBadge = "UPCOMING • JAN 22",
+            genre = "Crime • Action Thriller",
+            languages = listOf("English", "Hindi Dubbed"),
+            durationOrSeasons = "Releasing Jan 22, 2027",
+            qualityOptions = listOf("Theatrical Soon", "HD Pending"),
+            posterResId = R.drawable.cinema_action_bg_1796833255250,
+            features = listOf(
+                "Release Date: January 22, 2027 (Vertical)",
+                "High-Stakes International Arms Thriller Sequel",
+                "Download locked until official release"
+            ),
+            directRedirectUrl = "",
+            isNewRelease = false,
+            isUpcoming = true,
+            upcomingReleaseDate = "Jan 22, 2027"
+        ),
+        PremiumMovieEntry(
+            id = "upcoming_janaadesh_2027",
+            title = "Janaadesh: The Broken Verdict",
+            category = PremiumMediaCategory.BOLLYWOOD,
+            releaseYear = "2027",
+            releaseBadge = "UPCOMING • JAN 29",
+            genre = "Political • Crime Drama",
+            languages = listOf("Hindi"),
+            durationOrSeasons = "Releasing Jan 29, 2027",
+            qualityOptions = listOf("Theatrical Soon", "HD Pending"),
+            posterResId = R.drawable.cinema_mystery_bg_1796833253652,
+            features = listOf(
+                "Release Date: January 29, 2027 (Dir. Prakash Jha)",
+                "Starring Ishwak Singh, Rahul Bose & Shekhar Suman",
+                "Download locked until official release"
+            ),
+            directRedirectUrl = "",
+            isNewRelease = false,
+            isUpcoming = true,
+            upcomingReleaseDate = "Jan 29, 2027"
+        ),
+        PremiumMovieEntry(
+            id = "upcoming_the_rescue_2027",
+            title = "The Rescue",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2027",
+            releaseBadge = "UPCOMING • JAN 29",
+            genre = "Action • Thriller",
+            languages = listOf("English", "Hindi Dubbed"),
+            durationOrSeasons = "Releasing Jan 29, 2027",
+            qualityOptions = listOf("Theatrical Soon", "HD Pending"),
+            posterResId = R.drawable.cinema_action_bg_1796833255250,
+            features = listOf(
+                "Release Date: January 29, 2027 (Paramount)",
+                "Hollywood Survival Action Feature",
+                "Download locked until official release"
+            ),
+            directRedirectUrl = "",
+            isNewRelease = false,
+            isUpcoming = true,
+            upcomingReleaseDate = "Jan 29, 2027"
+        ),
+        PremiumMovieEntry(
+            id = "upcoming_slayground_2027",
+            title = "Slayground",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2027",
+            releaseBadge = "UPCOMING • JAN 29",
+            genre = "Crime • Thriller",
+            languages = listOf("English", "Hindi Dubbed"),
+            durationOrSeasons = "Releasing Jan 29, 2027",
+            qualityOptions = listOf("Theatrical Soon", "HD Pending"),
+            posterResId = R.drawable.cinema_mystery_bg_1796833253652,
+            features = listOf(
+                "Release Date: January 29, 2027 (A24)",
+                "Neo-Noir Heist Thriller",
+                "Download locked until official release"
+            ),
+            directRedirectUrl = "",
+            isNewRelease = false,
+            isUpcoming = true,
+            upcomingReleaseDate = "Jan 29, 2027"
         )
     )
 
@@ -2409,6 +3106,6 @@ object PremiumCatalogData {
         )
     )
 
-    val newReleases: List<PremiumMovieEntry> = releasedMovies + upcomingDecemberReleases
-    val allCatalogMovies: List<PremiumMovieEntry> = releasedMovies + classicMovies + upcomingDecemberReleases
+    val newReleases: List<PremiumMovieEntry> = releasedMovies + upcomingDecemberReleases + upcomingJanuaryReleases
+    val allCatalogMovies: List<PremiumMovieEntry> = releasedMovies + classicMovies + upcomingDecemberReleases + upcomingJanuaryReleases
 }

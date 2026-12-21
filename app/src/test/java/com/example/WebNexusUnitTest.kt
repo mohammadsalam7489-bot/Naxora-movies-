@@ -13,22 +13,25 @@ import org.junit.Test
 class WebNexusUnitTest {
 
     @Test
-    fun `premium catalog contains 91 released titles and 4 locked upcoming December 2026 movies`() {
+    fun `premium catalog contains 91 released titles and 37 locked upcoming Dec 2026 and Jan 2027 movies`() {
         val allItems = PremiumCatalogData.newReleases
-        assertEquals(95, allItems.size)
+        assertEquals(91 + 37, allItems.size)
         assertEquals(allItems.size, allItems.map { it.id }.toSet().size)
         assertTrue(allItems.all { it.features.isNotEmpty() })
 
         val released = allItems.filter { !it.isUpcoming }
         val upcoming = allItems.filter { it.isUpcoming }
         assertEquals(91, released.size)
-        assertEquals(4, upcoming.size)
+        assertEquals(37, upcoming.size)
         assertTrue(released.all { it.directRedirectUrl.startsWith("https://") })
         assertTrue(released.any { it.isTrending })
 
         assertTrue(upcoming.all { it.directRedirectUrl.isBlank() })
-        assertTrue(upcoming.all { it.upcomingReleaseDate.contains("Dec", ignoreCase = true) })
-        assertTrue(upcoming.all { it.upcomingReleaseDate.contains("2026") })
+        assertEquals(12, upcoming.count { it.upcomingReleaseDate.contains("Dec", ignoreCase = true) && it.upcomingReleaseDate.contains("2026") })
+        assertEquals(25, upcoming.count { it.upcomingReleaseDate.contains("Jan", ignoreCase = true) && it.upcomingReleaseDate.contains("2027") })
+        assertTrue(upcoming.any { it.category == PremiumMediaCategory.BOLLYWOOD })
+        assertTrue(upcoming.any { it.category == PremiumMediaCategory.SOUTH })
+        assertTrue(upcoming.any { it.category == PremiumMediaCategory.HOLLYWOOD })
 
         val slides = buildShowcaseSlides(allItems)
         assertTrue(slides.any { it.isTrending && !it.isUpcoming })
@@ -523,5 +526,49 @@ class WebNexusUnitTest {
             parsed.apkDownloadUrl
         )
         assertEquals("23.0 MB", parsed.apkSizeLabel)
+    }
+
+    @Test
+    fun `multi-source hindi search splits year hints, parses dailymotion full movies, and builds legal portal urls`() {
+        val split = OnlineMovieSearchService.splitQueryAndYear("madly 2016")
+        assertEquals("madly", split.titleTerm)
+        assertEquals("2016", split.yearHint)
+
+        val dmJson = """
+            {
+              "list": [
+                {
+                  "id": "x8abc12",
+                  "title": "Madly (2016) Full Movie Hindi Dubbed",
+                  "thumbnail_url": "https://s1.dmcdn.net/v/abc/x480",
+                  "url": "https://www.dailymotion.com/video/x8abc12",
+                  "duration": 5820,
+                  "owner.screenname": "CinemaHub",
+                  "language": "hi"
+                },
+                {
+                  "id": "x8short",
+                  "title": "Madly 2016 Official Trailer",
+                  "thumbnail_url": "https://s1.dmcdn.net/v/short/x480",
+                  "url": "https://www.dailymotion.com/video/x8short",
+                  "duration": 140,
+                  "owner.screenname": "Trailers",
+                  "language": "en"
+                }
+              ]
+            }
+        """.trimIndent()
+        val parsed = OnlineMovieSearchService.parseDailymotionMoviesJson(dmJson, "madly", "2016")
+        assertEquals(1, parsed.size)
+        val movie = parsed.first()
+        assertEquals("dm_x8abc12", movie.id)
+        assertEquals("Dailymotion Hindi", movie.sourceBadge)
+        assertTrue(movie.isHindiMatch)
+        assertEquals("2016", movie.year)
+
+        assertTrue(OnlineMovieSearchService.buildDailymotionHindiSearchUrl("madly 2016").contains("dailymotion.com/search/"))
+        assertTrue(OnlineMovieSearchService.buildMxPlayerSearchUrl("madly 2016").contains("mxplayer.in/search"))
+        assertTrue(OnlineMovieSearchService.buildJustWatchIndiaUrl("madly 2016").contains("justwatch.com/in/search"))
+        assertTrue(OnlineMovieSearchService.buildArchiveHindiSearchUrl("madly 2016").contains("hindi"))
     }
 }

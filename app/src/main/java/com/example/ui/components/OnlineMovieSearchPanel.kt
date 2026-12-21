@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
@@ -25,6 +27,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -49,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImagePainter
 import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
+import com.example.data.network.OnlineMovieSearchService
 import com.example.data.network.OnlineMovieSearchState
 import com.example.model.OnlineMovieSearchResult
 import androidx.compose.ui.graphics.Brush
@@ -60,6 +64,7 @@ import com.example.ui.theme.NetflixRed
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.VerifiedGreen
 
 @Composable
 fun OnlineMovieSearchPanel(
@@ -114,34 +119,44 @@ fun OnlineMovieSearchPanel(
         }
 
         is OnlineMovieSearchState.Empty -> {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = CinemaCardSurface,
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
-                modifier = modifier.fillMaxWidth()
+            Column(
+                modifier = modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = CinemaCardSurface,
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = searchState.message,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(
-                        onClick = onDismissSearch,
+                    Row(
                         modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("clear_online_movie_search")
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Clear", tint = TextSecondary)
+                        Text(
+                            text = searchState.message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = onDismissSearch,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("clear_online_movie_search")
+                        ) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Clear", tint = TextSecondary)
+                        }
                     }
                 }
+
+                MultiSourceHindiFinderBar(
+                    query = searchState.query,
+                    onOpenUrl = onOpenUrl
+                )
             }
         }
 
@@ -151,7 +166,7 @@ fun OnlineMovieSearchPanel(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "Online Streams (${searchState.items.size})",
+                    text = "Online Streams — Archive & Dailymotion (${searchState.items.size})",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = TextPrimary
                 )
@@ -163,6 +178,84 @@ fun OnlineMovieSearchPanel(
                         onToggleSave = { onToggleMyList(item) },
                         onWatchOnline = { onWatchOnline(item) },
                         onOpenUrl = onOpenUrl
+                    )
+                }
+
+                MultiSourceHindiFinderBar(
+                    query = searchState.query,
+                    onOpenUrl = onOpenUrl
+                )
+            }
+        }
+    }
+}
+
+private data class MultiSourcePortalItem(
+    val id: String,
+    val label: String,
+    val url: String
+)
+
+@Composable
+private fun MultiSourceHindiFinderBar(
+    query: String,
+    onOpenUrl: (String) -> Unit
+) {
+    val cleanQuery = query.trim()
+    if (cleanQuery.length < 2) return
+    val portals = listOf(
+        MultiSourcePortalItem("yt_hindi", "YouTube Official Hindi", OnlineMovieSearchService.buildYoutubeOfficialFreeMovieUrl(cleanQuery)),
+        MultiSourcePortalItem("dm_hindi", "Dailymotion Hindi", OnlineMovieSearchService.buildDailymotionHindiSearchUrl(cleanQuery)),
+        MultiSourcePortalItem("mx_free", "MX Player Free", OnlineMovieSearchService.buildMxPlayerSearchUrl(cleanQuery)),
+        MultiSourcePortalItem("archive_hi", "Archive Hindi", OnlineMovieSearchService.buildArchiveHindiSearchUrl(cleanQuery)),
+        MultiSourcePortalItem("plex_free", "Plex Free", OnlineMovieSearchService.buildPlexFreeSearchUrl(cleanQuery)),
+        MultiSourcePortalItem("justwatch", "Where to Watch (IN)", OnlineMovieSearchService.buildJustWatchIndiaUrl(cleanQuery))
+    )
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Public,
+                contentDescription = null,
+                tint = VerifiedGreen,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = "Search \"$cleanQuery\" across Hindi & Free Legal Sources",
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                color = TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(portals, key = { it.id }) { portal ->
+                OutlinedButton(
+                    onClick = { onOpenUrl(portal.url) },
+                    border = BorderStroke(1.dp, VerifiedGreen.copy(alpha = 0.5f)),
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("multi_source_portal_${portal.id}")
+                ) {
+                    Text(
+                        text = portal.label,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = Color.White
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                        contentDescription = "Open ${portal.label}",
+                        tint = VerifiedGreen,
+                        modifier = Modifier.size(15.dp)
                     )
                 }
             }
@@ -283,6 +376,22 @@ private fun NetflixOnlineResultRowCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
+
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = if (item.isHindiMatch) VerifiedGreen.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.1f),
+                    border = BorderStroke(
+                        1.dp,
+                        if (item.isHindiMatch) VerifiedGreen.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.2f)
+                    )
+                ) {
+                    Text(
+                        text = item.sourceBadge,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = if (item.isHindiMatch) VerifiedGreen else TextPrimary,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
 
                 Text(
                     text = listOfNotNull(
