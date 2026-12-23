@@ -13,18 +13,32 @@ import org.junit.Test
 class WebNexusUnitTest {
 
     @Test
-    fun `premium catalog contains 91 released titles and 37 locked upcoming Dec 2026 and Jan 2027 movies`() {
+    fun `premium catalog contains 107 released titles and 37 locked upcoming Dec 2026 and Jan 2027 movies`() {
         val allItems = PremiumCatalogData.newReleases
-        assertEquals(91 + 37, allItems.size)
+        assertEquals(107 + 37, allItems.size)
         assertEquals(allItems.size, allItems.map { it.id }.toSet().size)
         assertTrue(allItems.all { it.features.isNotEmpty() })
 
         val released = allItems.filter { !it.isUpcoming }
         val upcoming = allItems.filter { it.isUpcoming }
-        assertEquals(91, released.size)
+        assertEquals(107, released.size)
         assertEquals(37, upcoming.size)
         assertTrue(released.all { it.directRedirectUrl.startsWith("https://") })
         assertTrue(released.any { it.isTrending })
+
+        // Verify replaced and newly added December 23, 2026 links
+        assertEquals(
+            "https://transfer.it/t/hyzQrbpHVZxZ",
+            released.first { it.id == "avengers_doomsday_2026" }.directRedirectUrl
+        )
+        assertEquals(
+            "https://pub-7eeac0482e864410aecd740e265118b1.r2.dev/b02363871d4d74ef5a6bac5b183f91ff?token=1798029310",
+            released.first { it.id == "hollywood_the_night_mother_returns_home_2026" }.directRedirectUrl
+        )
+        assertTrue(released.any { it.directRedirectUrl == "https://transfer.it/t/oADMTGx1ERhI" })
+        assertTrue(released.any { it.directRedirectUrl == "https://gofile.io/d/HTWw9Zoo" })
+        assertTrue(released.any { it.directRedirectUrl == "https://pixeldrain.dev/u/L8xdE2Xt" })
+        assertTrue(released.any { it.directRedirectUrl == "https://pub-54e2a12be850445595650ffdfc80b76f.r2.dev/399df264c956ee93af3917ef926ece87?token=1798028531" })
 
         assertTrue(upcoming.all { it.directRedirectUrl.isBlank() })
         assertEquals(12, upcoming.count { it.upcomingReleaseDate.contains("Dec", ignoreCase = true) && it.upcomingReleaseDate.contains("2026") })
@@ -175,6 +189,11 @@ class WebNexusUnitTest {
         assertTrue(OnlineMovieSearchService.isDirectVideoUrl("https://video-downloads.googleusercontent.com/AG6m1234"))
         assertTrue(OnlineMovieSearchService.isDirectVideoUrl("https://cdn.example.com/film.mp4?token=abc"))
         assertTrue(OnlineMovieSearchService.isDirectVideoUrl("https://cdn.example.com/master.m3u8"))
+        assertTrue(OnlineMovieSearchService.isDirectVideoUrl("https://pixeldrain.dev/api/file/KWn3tppN"))
+        assertEquals(
+            "https://pixeldrain.dev/api/file/KWn3tppN",
+            OnlineMovieSearchService.buildPixeldrainDirectApiUrl("https://pixeldrain.dev/u/KWn3tppN")
+        )
         assertFalse(OnlineMovieSearchService.isDirectVideoUrl("https://transfer.it/t/abc123.html"))
 
         val sampleHtml = """

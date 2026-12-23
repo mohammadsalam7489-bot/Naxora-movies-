@@ -102,9 +102,20 @@ object OnlineMovieSearchService {
             ".m3u8?" in clean ||
             "archive.org/download/" in clean ||
             "r2.dev/" in clean ||
+            ("pixeldrain." in clean && "/api/file/" in clean) ||
             "video-downloads.googleusercontent.com/" in clean ||
             "googlevideo.com/videoplayback" in clean ||
             "mime=video" in clean
+    }
+
+    internal fun buildPixeldrainDirectApiUrl(url: String): String? {
+        val match = Regex(
+            """^https?://(pixeldrain\.(?:dev|com|net))/u/([A-Za-z0-9_-]+)(?:[/?#].*)?$""",
+            RegexOption.IGNORE_CASE
+        ).find(url.trim()) ?: return null
+        val host = match.groupValues[1]
+        val fileId = match.groupValues[2]
+        return "https://$host/api/file/$fileId"
     }
 
     internal fun extractPlayableStreamUrlsFromHtml(html: String, baseUrl: String): List<String> {
@@ -646,6 +657,15 @@ object OnlineMovieSearchService {
         targetUrl: String
     ): StreamResolveResult? {
         val visited = mutableSetOf<String>()
+
+        // Fast-path for Pixeldrain share URLs (/u/<id> -> /api/file/<id>) so they stream natively in ExoPlayer
+        buildPixeldrainDirectApiUrl(targetUrl)?.let { pdApiUrl ->
+            val pdOutcome = fetchHopOutcome(pdApiUrl, referer = targetUrl, visited = visited)
+            if (pdOutcome != null) {
+                buildReadyFromOutcome(title, subtitleMeta, targetUrl, pdOutcome)?.let { return it }
+            }
+        }
+
         val rootOutcome = fetchHopOutcome(targetUrl, referer = null, visited = visited) ?: return null
 
         buildReadyFromOutcome(title, subtitleMeta, targetUrl, rootOutcome)?.let { return it }

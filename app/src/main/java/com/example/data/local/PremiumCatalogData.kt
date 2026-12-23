@@ -29,28 +29,343 @@ object PremiumCatalogData {
             isTrending = true
         ),
 
-        // === LATEST DECEMBER 2026 ADDITIONS ===
+        // === LATEST DECEMBER 23, 2026 ADDITIONS & UPDATED LINKS ===
+        PremiumMovieEntry(
+            id = "hollywood_sengkolo_black_magic_woman_2026",
+            title = "Sengkolo: Black Magic Woman",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "NEW • HINDI DUBBED",
+            genre = "Supernatural • Horror Thriller",
+            languages = listOf("Hindi Dubbed", "Indonesian"),
+            durationOrSeasons = "Full Movie • Free",
+            qualityOptions = listOf("1080p Full HD", "720p HD", "Transfer.it High Speed"),
+            posterResId = R.drawable.cinema_mystery_bg_1796833253652,
+            features = listOf(
+                "2026 Supernatural Horror Thriller (Hindi Dubbed)",
+                "Direct Transfer.it High-Speed Cloud Link",
+                "1080p HD Clean Hindi Audio"
+            ),
+            directRedirectUrl = "https://transfer.it/t/oADMTGx1ERhI",
+            isNewRelease = true,
+            isTrending = true
+        ),
         PremiumMovieEntry(
             id = "avengers_doomsday_2026",
             title = "Avengers: Doomsday",
             category = PremiumMediaCategory.HOLLYWOOD,
             releaseYear = "2026",
-            releaseBadge = "NOW AVAILABLE • 2026",
+            releaseBadge = "UPDATED • 2026",
             genre = "Superhero • Multiverse Action",
             languages = listOf("Hindi Dubbed", "English"),
-            durationOrSeasons = "Full Movie • 1080p HDCAM",
-            qualityOptions = listOf("1080p HDCAM", "Hindi Dubbed", "Direct Server Link"),
+            durationOrSeasons = "Full Movie • Transfer.it",
+            qualityOptions = listOf("1080p Full HD", "Hindi Dubbed", "Transfer.it High Speed"),
             posterResId = R.drawable.cinema_action_bg_1796833255250,
             features = listOf(
                 "Marvel Studios Multiverse Event Film (2026)",
-                "Direct 52Filmyzilla 1080p HDCAM Server Link",
+                "Updated Direct Transfer.it High-Speed Cloud Link",
                 "Hindi Dubbed Instant Watch & Download"
             ),
-            directRedirectUrl = "https://www.52filmyzilla.com/server/40942/Avengers-Doomsday-(2026)-Hindi-Dubbed-Movie-1080p-HDCAM.mkv.html",
+            directRedirectUrl = "https://transfer.it/t/hyzQrbpHVZxZ",
             isNewRelease = true,
             isTrending = true,
             isUpcoming = false,
             upcomingReleaseDate = ""
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_avengers_endgame_encore_2026",
+            title = "Avengers: Endgame Encore",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "JIOHOTSTAR • HINDI",
+            genre = "Superhero • Epic Action",
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Full Movie • JioHotstar",
+            qualityOptions = listOf("1080p Full HD", "720p HD", "Transfer.it High Speed"),
+            posterResId = R.drawable.cinema_epic_bg_1796833255423,
+            features = listOf(
+                "Avengers: Endgame Encore Edition (2026 JioHotstar)",
+                "Direct Transfer.it High-Speed Hindi Dubbed Link",
+                "HD Quality Ready"
+            ),
+            directRedirectUrl = "https://transfer.it/t/wHC4POwTjRrJ",
+            isNewRelease = true,
+            isTrending = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_citizen_vigilante_2026",
+            title = "Citizen Vigilante",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "JIOHOTSTAR • HINDI",
+            genre = "Action • Crime Thriller",
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Full Movie • JioHotstar",
+            qualityOptions = listOf("1080p Full HD", "720p HD", "Transfer.it High Speed"),
+            posterResId = R.drawable.cinema_action_bg_1796833255250,
+            features = listOf(
+                "2026 Action Crime Thriller (JioHotstar Hindi Dubbed)",
+                "Direct Transfer.it Fast Cloud Server",
+                "Full HD Instant Playback"
+            ),
+            directRedirectUrl = "https://transfer.it/t/b2JfHLoHgBxJ",
+            isNewRelease = true,
+            isTrending = true
+        ),
+        PremiumMovieEntry(
+            id = "series_octopus_s01_2026",
+            title = "Octopus (Season 1 Complete)",
+            category = PremiumMediaCategory.SERIES,
+            releaseYear = "2026",
+            releaseBadge = "ZEE5 • HINDI S01",
+            genre = "Crime • Suspense Thriller",
+            languages = listOf("Hindi", "Tamil"),
+            durationOrSeasons = "Season 1 • Complete",
+            qualityOptions = listOf("1080p Full HD", "720p HD", "Transfer.it High Speed"),
+            posterResId = R.drawable.cinema_mystery_bg_1796833253652,
+            features = listOf(
+                "ZEE5 2026 Hindi Season 1 Complete Web Series",
+                "Direct Transfer.it High-Speed Cloud Bundle",
+                "All Episodes Ready in HD"
+            ),
+            directRedirectUrl = "https://transfer.it/t/F7QsePxVUbCR",
+            isNewRelease = true,
+            isTrending = true
+        ),
+        PremiumMovieEntry(
+            id = "south_pluto_2026",
+            title = "Pluto",
+            category = PremiumMediaCategory.SOUTH,
+            releaseYear = "2026",
+            releaseBadge = "SOUTH • NEW",
+            genre = "Sci-Fi • Comedy Adventure",
+            languages = listOf("Malayalam", "Hindi Dubbed"),
+            durationOrSeasons = "Full Movie • Free",
+            qualityOptions = listOf("1080p Full HD", "720p HD", "Transfer.it High Speed"),
+            posterResId = R.drawable.cinema_comedy_bg_1796833255398,
+            features = listOf(
+                "2026 South Sci-Fi Comedy Adventure",
+                "Direct Transfer.it Fast Cloud Server",
+                "1080p HD Playback Support"
+            ),
+            directRedirectUrl = "https://transfer.it/t/bSPSnDgTVT4J",
+            isNewRelease = true,
+            isTrending = true
+        ),
+        PremiumMovieEntry(
+            id = "bollywood_pastt_tense_2026",
+            title = "Pastt Tense",
+            category = PremiumMediaCategory.BOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "NEW • HINDI",
+            genre = "Drama • Mystery",
+            languages = listOf("Hindi"),
+            durationOrSeasons = "Full Movie • Free",
+            qualityOptions = listOf("1080p Full HD", "720p HD", "R2 Cloud Direct"),
+            posterResId = R.drawable.cinema_mystery_bg_1796833253652,
+            features = listOf(
+                "2026 Hindi Drama starring Paresh Rawal & Aditya Rawal",
+                "Direct High-Speed R2 Cloud Stream",
+                "Instant In-App ExoPlayer Playback"
+            ),
+            directRedirectUrl = "https://pub-54e2a12be850445595650ffdfc80b76f.r2.dev/399df264c956ee93af3917ef926ece87?token=1798028531",
+            isNewRelease = true,
+            isTrending = true
+        ),
+        PremiumMovieEntry(
+            id = "bollywood_love_scam_aur_dhoka_2026",
+            title = "Love, Scam aur Dhoka: The Sukesh Chandrashekhar Story",
+            category = PremiumMediaCategory.BOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "NETFLIX • HINDI",
+            genre = "True Crime • Documentary",
+            languages = listOf("Hindi"),
+            durationOrSeasons = "Full Feature • Free",
+            qualityOptions = listOf("1080p Full HD", "720p HD", "R2 Cloud Direct"),
+            posterResId = R.drawable.cinema_mystery_bg_1796833253652,
+            features = listOf(
+                "2026 True-Crime Special on Sukesh Chandrashekhar Case",
+                "Direct Fast R2 Cloud Stream",
+                "Instant In-App HD Playback"
+            ),
+            directRedirectUrl = "https://pub-fbf5699909a24ebebc0e5e953805e329.r2.dev/cf8fe693b427ea1bea45e84c63f2df2b?token=1798028966",
+            isNewRelease = true,
+            isTrending = true
+        ),
+        PremiumMovieEntry(
+            id = "south_melcow_pondicherry_2026",
+            title = "Melcow Pondicherry",
+            category = PremiumMediaCategory.SOUTH,
+            releaseYear = "2026",
+            releaseBadge = "SOUTH • NEW",
+            genre = "Adventure • Comedy Thriller",
+            languages = listOf("Malayalam", "Hindi Dubbed"),
+            durationOrSeasons = "Full Movie • Free",
+            qualityOptions = listOf("1080p Full HD", "720p HD", "R2 Cloud Direct"),
+            posterResId = R.drawable.cinema_comedy_bg_1796833255398,
+            features = listOf(
+                "2026 South Adventure Comedy Road-Trip Thriller",
+                "Direct High-Speed R2 Cloud Stream",
+                "Instant In-App HD Playback"
+            ),
+            directRedirectUrl = "https://pub-4e0da22047154b1b9bc364d7e5efe56d.r2.dev/cb263422edccc3f40376c83c1177bd37?token=1798028528",
+            isNewRelease = true,
+            isTrending = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_hunger_games_sunrise_reaping_2026",
+            title = "The Hunger Games: Sunrise on the Reaping (Unofficial)",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "NEW • R2 DIRECT",
+            genre = "Sci-Fi • Action Adventure",
+            languages = listOf("English", "Hindi Dubbed"),
+            durationOrSeasons = "Full Movie • Free",
+            qualityOptions = listOf("1080p Full HD", "720p HD", "R2 Cloud Direct"),
+            posterResId = R.drawable.cinema_epic_bg_1796833255423,
+            features = listOf(
+                "2026 Dystopian Survival Action Release (Unofficial)",
+                "Direct High-Speed R2 Cloud Stream",
+                "Instant In-App ExoPlayer Playback"
+            ),
+            directRedirectUrl = "https://pub-781d8081f0054831a28063b22713dd5c.r2.dev/b2a299b88a2bcfb4b8ae63fa7f25d084?token=1798028086",
+            isNewRelease = true,
+            isTrending = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_the_rules_of_the_game_2026",
+            title = "The Rules of the Game",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "NEW • R2 DIRECT",
+            genre = "Survival • Psychological Horror",
+            languages = listOf("English", "Hindi Dubbed"),
+            durationOrSeasons = "Full Movie • Free",
+            qualityOptions = listOf("1080p Full HD", "720p HD", "R2 Cloud Direct"),
+            posterResId = R.drawable.cinema_mystery_bg_1796833253652,
+            features = listOf(
+                "2026 Psychological Survival Thriller",
+                "Direct High-Speed R2 Cloud Stream",
+                "Instant In-App ExoPlayer Playback"
+            ),
+            directRedirectUrl = "https://pub-6df500a143704f8ca7eecee7a4524060.r2.dev/3a3bb785817de165dfe17cb4cdceac94?token=1798029518",
+            isNewRelease = true
+        ),
+        PremiumMovieEntry(
+            id = "south_killr_2026",
+            title = "KillR",
+            category = PremiumMediaCategory.SOUTH,
+            releaseYear = "2026",
+            releaseBadge = "SOUTH • HINDI DUBBED",
+            genre = "Sci-Fi • Action Thriller",
+            languages = listOf("Hindi Dubbed", "Telugu"),
+            durationOrSeasons = "Full Movie • Free",
+            qualityOptions = listOf("1080p Full HD", "720p HD", "Gofile Cloud"),
+            posterResId = R.drawable.cinema_action_bg_1796833255250,
+            features = listOf(
+                "2026 Telugu Sci-Fi Action Thriller (Hindi Dubbed)",
+                "Direct Gofile Cloud Server",
+                "HD Quality Ready"
+            ),
+            directRedirectUrl = "https://gofile.io/d/HTWw9Zoo",
+            isNewRelease = true,
+            isTrending = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_the_chosen_three_kings_2026",
+            title = "The Chosen: The Three Kings",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "NETFLIX • HINDI",
+            genre = "Historical • Epic Drama",
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Full Movie • Netflix",
+            qualityOptions = listOf("1080p Full HD", "720p HD", "Pixeldrain Fast"),
+            posterResId = R.drawable.cinema_epic_bg_1796833255423,
+            features = listOf(
+                "2026 Netflix Hindi Dubbed Epic Release",
+                "Direct Pixeldrain High-Speed Server",
+                "Clean Audio & HD Print"
+            ),
+            directRedirectUrl = "https://pixeldrain.dev/u/KWn3tppN",
+            isNewRelease = true,
+            isTrending = true
+        ),
+        PremiumMovieEntry(
+            id = "south_harudu_2026",
+            title = "Harudu",
+            category = PremiumMediaCategory.SOUTH,
+            releaseYear = "2026",
+            releaseBadge = "SOUTH • NEW",
+            genre = "Action • Crime Drama",
+            languages = listOf("Telugu", "Hindi Dubbed"),
+            durationOrSeasons = "Full Movie • Free",
+            qualityOptions = listOf("1080p Full HD", "720p HD", "Pixeldrain Fast"),
+            posterResId = R.drawable.cinema_action_bg_1796833255250,
+            features = listOf(
+                "2026 Telugu Cop Action Crime Drama",
+                "Direct Pixeldrain High-Speed Server",
+                "1080p HD Stream & Download"
+            ),
+            directRedirectUrl = "https://pixeldrain.dev/u/vSUEPEip",
+            isNewRelease = true
+        ),
+        PremiumMovieEntry(
+            id = "series_frisco_king_2026",
+            title = "Frisco King",
+            category = PremiumMediaCategory.SERIES,
+            releaseYear = "2026",
+            releaseBadge = "SERIES • NEW",
+            genre = "Crime • Comedy Drama",
+            languages = listOf("English", "Hindi Dubbed"),
+            durationOrSeasons = "Season 1 • Streaming",
+            qualityOptions = listOf("1080p Full HD", "720p HD", "Pixeldrain Fast"),
+            posterResId = R.drawable.cinema_comedy_bg_1796833255398,
+            features = listOf(
+                "2026 Crime Comedy-Drama Series starring Samuel L. Jackson",
+                "Direct Pixeldrain High-Speed Server",
+                "Full HD Instant Stream & Download"
+            ),
+            directRedirectUrl = "https://pixeldrain.dev/u/bUEgDTmw",
+            isNewRelease = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_your_mother_2026",
+            title = "Your Mother Your Mother Your Mother",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "HINDI DUBBED • NEW",
+            genre = "Action • Crime Thriller",
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Full Movie • Free",
+            qualityOptions = listOf("1080p Full HD", "720p HD", "Pixeldrain Fast"),
+            posterResId = R.drawable.cinema_action_bg_1796833255250,
+            features = listOf(
+                "2026 Action Thriller starring Mahershala Ali (Hindi Dubbed)",
+                "Direct Pixeldrain High-Speed Server",
+                "Clean Hindi Audio & HD Print"
+            ),
+            directRedirectUrl = "https://pixeldrain.dev/u/LFdyvPxp",
+            isNewRelease = true
+        ),
+        PremiumMovieEntry(
+            id = "series_tantara_2026",
+            title = "Tantara",
+            category = PremiumMediaCategory.SERIES,
+            releaseYear = "2026",
+            releaseBadge = "NETFLIX • SERIES",
+            genre = "Period • Music Drama",
+            languages = listOf("Korean", "Hindi Dubbed"),
+            durationOrSeasons = "Season 1 • Streaming",
+            qualityOptions = listOf("1080p Full HD", "720p HD", "Pixeldrain Fast"),
+            posterResId = R.drawable.cinema_epic_bg_1796833255423,
+            features = listOf(
+                "2026 Period Showbiz Drama Series",
+                "Direct Pixeldrain High-Speed Server",
+                "1080p HD Stream & Download"
+            ),
+            directRedirectUrl = "https://pixeldrain.dev/u/L8xdE2Xt",
+            isNewRelease = true
         ),
         PremiumMovieEntry(
             id = "hollywood_dune_part_three_2026",
@@ -110,7 +425,7 @@ object PremiumCatalogData {
                 "Direct High-Speed R2 Cloud Stream & Download",
                 "Clean Hindi Audio & HD Print"
             ),
-            directRedirectUrl = "https://pub-7eeac0482e864410aecd740e265118b1.r2.dev/b02363871d4d74ef5a6bac5b183f91ff?token=1797582071",
+            directRedirectUrl = "https://pub-7eeac0482e864410aecd740e265118b1.r2.dev/b02363871d4d74ef5a6bac5b183f91ff?token=1798029310",
             isNewRelease = true,
             isTrending = true
         ),
